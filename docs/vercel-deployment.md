@@ -35,7 +35,6 @@ Limits as checked on 2026-12-03 (confirm them again before go-live):
 | Neon Free | 6-hour rewind | Take your own backups (section 8) |
 | Vercel Hobby | 100 GB transfer, 4 CPU-hours, 1M function calls | Enough for 20 interns; going over can pause use for up to 30 days |
 | Vercel Hobby | Runtime logs kept 1 hour | Look at errors the same hour they happen |
-| Vercel Hobby | A private repository deploys only from the account owner's commits | See step 1 in section 5 |
 
 The photo sizes are estimates; no real phone photo has been measured.
 
@@ -49,6 +48,7 @@ Other settings:
 
 - **Cron:** [vercel.json](../vercel.json) runs once a day, region `cle1` (next to Neon `us-east-2`).
 - **Data location:** database and functions are in the US. The privacy notice says so; the company should approve that.
+- **Public repository:** anyone can read the code. Never commit real secrets, database URLs, the office's real coordinates, staff or intern details, or backup files.
 
 ## 3. Services needed
 
@@ -88,7 +88,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ## 5. Deploy steps
 
-1. In this repository, set git `user.name` and `user.email` to the GitHub account that owns the repository, then merge the finished branch into the branch Vercel deploys from. Sign in to Vercel with that same GitHub account.
+1. Merge the finished branch into the branch Vercel deploys from. Sign in to Vercel with the GitHub account that owns the repository.
 2. Create the Vercel project: framework Next.js, install `npm ci`, build `npm run build`.
 3. Add the variables from section 4.
 4. From a laptop, with `DATABASE_URL` and `DIRECT_URL` set to the **production** database in that shell only:
