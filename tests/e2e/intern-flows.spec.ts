@@ -48,6 +48,25 @@ test.describe("Intern mobile flows", () => {
     errors.assertClean();
   });
 
+  test("a Time in goes from the office code through selfie and location to saved", async ({ page, context }) => {
+    const errors = watchPageErrors(page);
+    await context.grantPermissions(["geolocation", "camera"]);
+    await context.setGeolocation({ latitude: 14.5547, longitude: 121.0244, accuracy: 10 });
+
+    await page.goto("/scan?camera=off");
+    await page.getByText(/Developer tools/).click();
+    await page.getByRole("button", { name: "IN code" }).click();
+    await page.getByTestId("confirm-selfie-btn").click();
+    await expect(page.getByText("Time in saved")).toBeVisible({ timeout: 20_000 });
+
+    errors.assertClean();
+  });
+
+  test("privacy notice is readable without signing in", async ({ page }) => {
+    await page.goto("/privacy");
+    await expect(page.getByRole("heading", { name: "How your data is handled" })).toBeVisible();
+  });
+
   test("scan camera-off dev flow and /scan/test-codes page load cleanly", async ({ page }) => {
     const errors = watchPageErrors(page);
     await page.goto("/scan/test-codes");

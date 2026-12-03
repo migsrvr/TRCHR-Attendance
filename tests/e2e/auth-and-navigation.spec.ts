@@ -53,6 +53,10 @@ test.describe("Auth and root navigation", () => {
     await expect(page.getByRole("heading", { name: /Welcome,/i })).toBeVisible();
     await page.getByLabel("New password", { exact: true }).fill("StrongPass2026!");
     await page.getByLabel("Type it again", { exact: true }).fill("StrongPass2026!");
+    // The privacy notice has to be accepted first.
+    await page.getByRole("button", { name: /Save and continue/i }).click();
+    await expect(page.getByText(/Tick the box to confirm/)).toBeVisible();
+    await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: /Save and continue/i }).click();
     await page.waitForURL("**/welcome/camera");
 

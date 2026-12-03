@@ -35,15 +35,17 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
     }
     const nextName = name.trim();
     const nextEmail = email.trim().toLowerCase();
-    if (nextName.length < 2) {
+    const nameChanged = nextName !== data.name;
+    const emailChanged = nextEmail !== data.email.toLowerCase();
+    // Only what HR changed is checked, so an older record never blocks other edits.
+    if (nameChanged && nextName.length < 2) {
       setError("Enter the intern's full name.");
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+    if (emailChanged && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
       setError("Enter a valid email address.");
       return;
     }
-    const emailChanged = nextEmail !== data.email.toLowerCase();
     setError(null);
     setSending(true);
     const result = await api.updateIntern(data.id, {
@@ -52,7 +54,7 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
       requiredMinutes: hoursNum * 60,
       endDate: endDate || null,
       status,
-      ...(nextName !== data.name ? { name: nextName } : {}),
+      ...(nameChanged ? { name: nextName } : {}),
       ...(emailChanged ? { email: nextEmail } : {}),
     });
     setSending(false);
@@ -106,7 +108,7 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
           <div className="flex flex-col gap-4 px-6 pb-6 pt-3">
             <div role="status" className="flex items-start gap-3 rounded-btn bg-pend-bg px-4 py-3">
               <CheckCircle2 aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-settled" />
-              <p className="text-sm leading-[21px]">Saved. Audit history has been recorded. {savedNote}</p>
+              <p className="text-sm leading-[21px]">Internship updated. Audit history has been recorded. {savedNote}</p>
             </div>
             <div className="flex justify-end">
               <Button onClick={() => dialogRef.current?.close()}>Done</Button>
