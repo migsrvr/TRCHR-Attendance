@@ -1,9 +1,9 @@
 /**
  * Live WebRTC camera frame capture, pixel-luma variance verification,
- * tamper-evident watermarking, and SHA-256 hashing (browser + mock fallback).
+ * tamper-evident watermarking, and SHA-256 hashing (browser; synthetic frames for mock mode only).
  */
 
-import type { PhotoCaptureFrame } from "@/lib/ui/scan-state";
+import { MAX_PHOTO_DATA_URL_CHARS, type PhotoCaptureFrame } from "@/lib/ui/scan-state";
 
 const TARGET_WIDTH = 480;
 const TARGET_HEIGHT = 360;
@@ -89,7 +89,11 @@ export async function captureLiveVideoFrame(
   ctx.font = "bold 11px monospace";
   ctx.fillText(options.watermarkText.slice(0, 68), 10, TARGET_HEIGHT - 10);
 
-  const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  // A very detailed scene can exceed the server's size limit, so step the quality down.
+  let dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+  for (let quality = 0.55; dataUrl.length > MAX_PHOTO_DATA_URL_CHARS && quality > 0.2; quality -= 0.15) {
+    dataUrl = canvas.toDataURL("image/jpeg", quality);
+  }
   const sha256 = await sha256HexBrowser(dataUrl);
 
   return {
@@ -101,6 +105,19 @@ export async function captureLiveVideoFrame(
     facingMode: options.facingMode,
     capturedAtUtc: new Date().toISOString(),
   };
+}
+
+/**
+ * The selfie for a scan. Only developer camera-off mode may synthesize one;
+ * with a real camera, no live frame means no selfie and therefore no scan.
+ */
+export async function captureSelfie(options: {
+  readonly video: HTMLVideoElement | null;
+  readonly cameraOff: boolean;
+  readonly watermarkText: string;
+}): Promise<PhotoCaptureFrame | null> {
+  const frame = { facingMode: "user" as const, watermarkText: options.watermarkText };
+  return options.cameraOff ? createSyntheticDevPhotoFrame(frame) : captureLiveVideoFrame(options.video, frame);
 }
 
 /**

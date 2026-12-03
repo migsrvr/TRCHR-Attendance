@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { captureLiveVideoFrame, createSyntheticDevPhotoFrame } from "@/lib/device/photo-capture";
+import { captureSelfie } from "@/lib/device/photo-capture";
 import type { PhotoCaptureFrame, ScanAction } from "@/lib/ui/scan-state";
 
 export interface ScanSelfieViewProps {
@@ -14,6 +14,8 @@ export interface ScanSelfieViewProps {
   cameraOff: boolean;
   onConfirm: (selfie: PhotoCaptureFrame) => void;
   onCancel: () => void;
+  /** The front camera is blocked or missing, so this scan cannot continue. */
+  onCameraFailed?: () => void;
 }
 
 export function ScanSelfieView({
@@ -24,10 +26,15 @@ export function ScanSelfieView({
   cameraOff,
   onConfirm,
   onCancel,
+  onCameraFailed,
 }: ScanSelfieViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [streamReady, setStreamReady] = useState(cameraOff);
   const [capturing, setCapturing] = useState(false);
+  const [notReady, setNotReady] = useState(false);
+  // Held in a ref so a new callback identity doesn't restart the camera.
+  const cameraFailedRef = useRef(onCameraFailed);
+  cameraFailedRef.current = onCameraFailed;
   const actionLabel = action === "TIME_IN" ? "Time in" : "Time out";
 
   useEffect(() => {
@@ -36,7 +43,7 @@ export function ScanSelfieView({
       return;
     }
     if (typeof navigator === "undefined" || typeof navigator.mediaDevices?.getUserMedia !== "function") {
-      setStreamReady(true);
+      cameraFailedRef.current?.();
       return;
     }
 
@@ -68,9 +75,7 @@ export function ScanSelfieView({
         setStreamReady(true);
       })
       .catch(() => {
-        if (!cancelled) {
-          setStreamReady(true);
-        }
+        if (!cancelled) cameraFailedRef.current?.();
       });
 
     return () => {
@@ -84,21 +89,9 @@ export function ScanSelfieView({
     setCapturing(true);
     try {
       const watermarkText = `TRCHR · ${action} · ${new Date().toISOString().slice(0, 19)}Z · ${intentId.slice(0, 8)}`;
-      const video = videoRef.current;
-      let frame: PhotoCaptureFrame | null = null;
-      if (!cameraOff && video && video.videoWidth > 0) {
-        frame = await captureLiveVideoFrame(video, {
-          facingMode: "user",
-          watermarkText,
-        });
-      }
-      if (!frame) {
-        frame = await createSyntheticDevPhotoFrame({
-          facingMode: "user",
-          watermarkText,
-        });
-      }
-      onConfirm(frame);
+      const frame = await captureSelfie({ video: videoRef.current, cameraOff, watermarkText });
+      setNotReady(!frame);
+      if (frame) onConfirm(frame);
     } finally {
       setCapturing(false);
     }
@@ -116,7 +109,7 @@ export function ScanSelfieView({
               Take a quick selfie to save {actionLabel}
             </h1>
             <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-              {checkpointName} · Location verified. Confirm you are at the entrance so HR can verify this scan.
+              {checkpointName} · Take your selfie at the entrance, then your location is checked. HR can see this photo.
             </p>
           </div>
           {wallPoster ? (
@@ -154,6 +147,12 @@ export function ScanSelfieView({
             TRCHR · {action} · {checkpointName}
           </div>
         </div>
+
+        {notReady ? (
+          <p role="alert" className="mt-3 text-[13px] font-medium leading-5 text-attn">
+            The camera isn&apos;t ready yet. Wait a moment, then try again.
+          </p>
+        ) : null}
 
         <div className="mt-4 flex flex-col gap-2">
           <Button

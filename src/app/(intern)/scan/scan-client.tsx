@@ -22,7 +22,7 @@ import { formatClock, formatShortDate } from "@/lib/ui/format";
 import { newId } from "@/lib/ui/id";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { blockedCopy, failureCopy } from "@/lib/ui/scan-copy";
-import { initialScanState, scanReducer, type PhotoCaptureFrame } from "@/lib/ui/scan-state";
+import { alignToServerClock, initialScanState, scanReducer, type PhotoCaptureFrame } from "@/lib/ui/scan-state";
 
 // Tier 4 lazy loading: secondary scan states & dev panel load only when reached.
 const ScanBlockedView = dynamic(
@@ -68,6 +68,8 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
   const [wallPosterFrame, setWallPosterFrame] = useState<PhotoCaptureFrame | null>(null);
   const [selfieFrame, setSelfieFrame] = useState<PhotoCaptureFrame | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  /** When the intent answered, on this phone's clock. */
+  const intentReceivedAtRef = useRef(0);
   const cameraOff = mock?.cameraOff ?? false;
 
   // Reset captured frames whenever returning to the scanner.
@@ -126,17 +128,9 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
       void captureLiveVideoFrame(liveVideo, {
         facingMode: "environment",
         watermarkText,
-      }).then(async (captured) => {
-        if (captured) {
-          setWallPosterFrame(captured);
-        } else {
-          setWallPosterFrame(
-            await createSyntheticDevPhotoFrame({
-              facingMode: "environment",
-              watermarkText,
-            }),
-          );
-        }
+      }).then((captured) => {
+        // The wall photo is optional: send none rather than a stand-in.
+        setWallPosterFrame(captured);
       });
       dispatch({ type: "decoded", token, requestKey: newId() });
     })
@@ -161,8 +155,8 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
   // Checking: one step per state; the reducer moves us to the next.
   useEffect(() => {
     if (state.status !== "checking") return;
-    // Pause before submitScan until the intern confirms the front-camera selfie.
-    if (state.step === "saving" && !state.rechecking && !selfieFrame) return;
+    // The selfie screen drives this step, with no request running and no timeout.
+    if (state.step === "selfie") return;
 
     let cancelled = false;
     const controller = new AbortController();
@@ -174,11 +168,17 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
         if (state.step === "intent") {
           const result = await api.createIntent(state.token, controller.signal);
           if (cancelled) return;
+          intentReceivedAtRef.current = Date.now();
           dispatch(result.ok ? { type: "intent-ok", intent: result.value } : { type: "failed", failure: result.failure });
         } else if (state.step === "location") {
           const location = await getFreshLocation(LOCATION_TIMEOUT_MS);
           if (cancelled) return;
-          dispatch({ type: "location-ok", location });
+          const capturedAtUtc = alignToServerClock(
+            location.capturedAtUtc,
+            state.intent?.serverNowUtc,
+            intentReceivedAtRef.current,
+          );
+          dispatch({ type: "location-ok", location: { ...location, capturedAtUtc } });
         } else if (state.rechecking) {
           const receipt = await api.getReceipt(state.requestKey, controller.signal);
           if (cancelled) return;
@@ -295,14 +295,18 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
       break;
     case "checking":
       body =
-        state.step === "saving" && !state.rechecking && !selfieFrame && state.intent ? (
+        state.step === "selfie" && state.intent ? (
           <ScanSelfieView
             action={state.intent.action}
             checkpointName={state.intent.checkpointName}
             intentId={state.intent.intentId}
             wallPoster={wallPosterFrame}
             cameraOff={cameraOff}
-            onConfirm={(selfie) => setSelfieFrame(selfie)}
+            onConfirm={(selfie) => {
+              setSelfieFrame(selfie);
+              dispatch({ type: "selfie-ok" });
+            }}
+            onCameraFailed={() => dispatch({ type: "failed", failure: { reason: "no-selfie" } })}
             onCancel={() =>
               dispatch({
                 type: "failed",

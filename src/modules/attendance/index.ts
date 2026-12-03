@@ -44,6 +44,7 @@ import type {
 import {
   aggregateDayCredits,
   computeIntentExpiry,
+  internshipDateGate,
   dateToIso,
   policyToUiRules,
   validateLocationFreshness,
@@ -68,6 +69,7 @@ export interface CreateScanIntentResult {
   readonly action: "TIME_IN" | "TIME_OUT";
   readonly checkpointName: string;
   readonly expiresAtUtc: string;
+  readonly serverNowUtc: string;
 }
 
 export interface SubmitScanInput {
@@ -202,7 +204,23 @@ export async function createScanIntent(input: CreateScanIntentInput): Promise<Cr
         },
       });
 
+      const todayIso = officeDateIso(serverNow, freshInternship.office.timezone);
+      // Time out stays open outside the dates so a started day can always be closed.
+      if (verified.action === "TIME_IN") {
+        const gate = internshipDateGate(todayIso, freshInternship.startDate, freshInternship.endDate);
+        if (gate === "NOT_STARTED") {
+          throw new AppError(409, "INTERNSHIP_NOT_STARTED", "Your internship has not started yet.", false);
+        }
+        if (gate === "ENDED") {
+          throw new AppError(409, "INTERNSHIP_ENDED", "Your internship has ended.", false);
+        }
+      }
+
       if (verified.action === "TIME_IN" && unclosedSession) {
+        const openDate = dateToIso(unclosedSession.attendanceDate);
+        if (openDate < todayIso) {
+          throw new AppError(409, "PREVIOUS_SESSION_OPEN", "An earlier day has no Time out.", false, { openDate });
+        }
         throw new AppError(409, "ALREADY_TIMED_IN", "You already have an open Time in session.", false);
       }
       if (verified.action === "TIME_OUT" && !unclosedSession) {
@@ -234,6 +252,7 @@ export async function createScanIntent(input: CreateScanIntentInput): Promise<Cr
         action: intent.actionSnapshot,
         checkpointName: formatCheckpointLabel(checkpoint.name, checkpoint.action),
         expiresAtUtc: expiresAtUtc.toISOString(),
+        serverNowUtc: serverNow.toISOString(),
       };
     }),
   );
@@ -673,6 +692,26 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
               intent.id,
             );
           }
+          // The database forbids overlapping records; answer clearly instead of failing on it.
+          const overlapping = await tx.attendanceSession.findFirst({
+            where: {
+              internshipId: internship.id,
+              id: { not: expectedSession.id },
+              status: { not: "VOID" },
+              effectiveTimeInUtc: { lt: serverNow },
+              effectiveTimeOutUtc: { gt: expectedSession.effectiveTimeInUtc ?? serverNow },
+            },
+            select: { id: true },
+          });
+          if (overlapping) {
+            return finalize(
+              409,
+              "SESSION_OVERLAP",
+              makeTerminalErrorBody("SESSION_OVERLAP", "This overlaps another attendance record.", input.correlationId),
+              intent.id,
+            );
+          }
+
           const sessionDateIso = dateToIso(expectedSession.attendanceDate);
           crossMidnight = sessionDateIso !== todayIso;
           const updatedSession = await tx.attendanceSession.update({
@@ -691,33 +730,29 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
         let sharedDeviceWarning = false;
         let sharedWithInternName: string | undefined;
         if (deviceIdHash) {
-          const recentOtherScans = await tx.attendanceScan.findMany({
+          // Match the device in the database so no photo data is loaded here.
+          const recentDeviceScans = await tx.attendanceScan.findMany({
             where: {
               receivedAtUtc: { gte: new Date(serverNow.getTime() - 12 * 60 * 60 * 1000) },
               internship: { internUserId: { not: input.actorId } },
+              locationEvidence: { path: ["deviceIdHash"], equals: deviceIdHash },
             },
-            include: {
-              internship: {
-                include: { intern: { select: { id: true, name: true } } },
-              },
+            select: {
+              receivedAtUtc: true,
+              internship: { select: { intern: { select: { id: true, name: true } } } },
             },
             orderBy: { receivedAtUtc: "desc" },
-            take: 40,
+            take: 1,
           });
           const buddyPunch = detectSharedDeviceBuddyPunch({
             currentInternUserId: input.actorId,
             deviceIdHash,
             nowUtc: serverNow,
-            recentDeviceScans: recentOtherScans
-              .filter((s) => {
-                const ev = s.locationEvidence as { deviceIdHash?: string } | null;
-                return ev?.deviceIdHash === deviceIdHash;
-              })
-              .map((s) => ({
-                internUserId: s.internship.intern.id,
-                internName: s.internship.intern.name,
-                receivedAtUtc: s.receivedAtUtc,
-              })),
+            recentDeviceScans: recentDeviceScans.map((s) => ({
+              internUserId: s.internship.intern.id,
+              internName: s.internship.intern.name,
+              receivedAtUtc: s.receivedAtUtc,
+            })),
           });
           if (buddyPunch.flagged) {
             sharedDeviceWarning = true;
@@ -785,7 +820,8 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
         });
 
         return finalize(201, "ACCEPTED", resultPayload as unknown as Prisma.InputJsonValue, intent.id);
-      }),
+      // Photos make these writes heavier than Prisma's 5 s default allows for safely.
+      }, { timeout: 15_000 }),
     );
   } catch (error) {
     // Handle concurrent race on unique (actorId, requestKey) by replaying the committed receipt

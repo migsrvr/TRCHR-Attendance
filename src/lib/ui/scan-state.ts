@@ -12,7 +12,12 @@
  */
 
 export type ScanAction = "TIME_IN" | "TIME_OUT";
-export type CheckingStep = "intent" | "location" | "saving";
+export type CheckingStep = "intent" | "selfie" | "location" | "saving";
+
+/** Largest data URL accepted for one scan photo. */
+export const MAX_PHOTO_DATA_URL_CHARS = 96_000;
+/** Request cap for a scan: two maximum photos plus the other fields. */
+export const MAX_SCAN_BODY_BYTES = 2 * MAX_PHOTO_DATA_URL_CHARS + 8 * 1024;
 
 export type BlockReason =
   | "insecure"
@@ -28,6 +33,11 @@ export type FailReason =
   | "outside"
   | "accuracy"
   | "photo-invalid"
+  | "no-selfie"
+  | "internship-not-started"
+  | "internship-ended"
+  | "previous-open"
+  | "session-overlap"
   | "already-in"
   | "not-in"
   | "session-expired"
@@ -57,6 +67,8 @@ export interface ScanIntent {
   action: ScanAction;
   checkpointName: string;
   expiresAtUtc: string;
+  /** Server clock when the intent was issued, used to correct a wrong phone clock. */
+  serverNowUtc?: string;
 }
 
 export interface LocationFix {
@@ -79,6 +91,8 @@ export interface FailureDetail {
   radiusMeters?: number;
   accuracyMeters?: number;
   maxAccuracyMeters?: number;
+  /** Office date of a session that was never timed out. */
+  openDate?: string;
 }
 
 export type ScanState =
@@ -113,6 +127,7 @@ export type ScanEvent =
   | { type: "retry-camera" }
   | { type: "decoded"; token: string; requestKey: string }
   | { type: "intent-ok"; intent: ScanIntent }
+  | { type: "selfie-ok" }
   | { type: "location-ok"; location: LocationFix }
   | { type: "location-denied" }
   | { type: "saved"; receipt: ScanReceipt }
@@ -120,6 +135,15 @@ export type ScanEvent =
   | { type: "timeout" }
   | { type: "recheck" }
   | { type: "reset" };
+
+/**
+ * Restate a phone timestamp in server time. The server compares the location fix
+ * with its own clock, so a phone set a few seconds wrong would otherwise be refused.
+ */
+export function alignToServerClock(capturedAtUtc: string, serverNowUtc: string | undefined, receivedAtMs: number): string {
+  const offsetMs = serverNowUtc ? Date.parse(serverNowUtc) - receivedAtMs : Number.NaN;
+  return Number.isFinite(offsetMs) ? new Date(Date.parse(capturedAtUtc) + offsetMs).toISOString() : capturedAtUtc;
+}
 
 export function initialScanState(expected: ScanAction): ScanState {
   return { status: "starting", expected };
@@ -154,8 +178,11 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
 
     case "intent-ok":
       return state.status === "checking" && state.step === "intent"
-        ? { ...state, step: "location", intent: event.intent }
+        ? { ...state, step: "selfie", intent: event.intent }
         : state;
+
+    case "selfie-ok":
+      return state.status === "checking" && state.step === "selfie" ? { ...state, step: "location" } : state;
 
     case "location-ok":
       return state.status === "checking" && state.step === "location"

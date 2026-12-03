@@ -4,6 +4,7 @@
  */
 
 import { permissionHelp, type MobilePlatform, type PermissionHelp } from "@/lib/device/platform";
+import { formatShortDate } from "@/lib/ui/format";
 import type { BlockReason, FailureDetail, ScanAction } from "@/lib/ui/scan-state";
 
 export type CopyAction = { label: string; action: "reset" } | { label: string; href: string };
@@ -98,6 +99,47 @@ export function failureCopy(failure: FailureDetail, attempted: ScanAction): Fail
           "Stand in a lit area near the office checkpoint poster.",
           "Scan the code again inside the TRCHR app.",
         ],
+        primary: SCAN_AGAIN,
+        secondary: CORRECTION,
+      };
+    case "no-selfie":
+      return {
+        ...base,
+        headline: "We couldn't take your selfie",
+        body: "A scan needs a live selfie. Allow camera access for this site, close other apps using the camera, then scan again.",
+        primary: SCAN_AGAIN,
+        secondary: CORRECTION,
+      };
+    case "internship-not-started":
+      return {
+        ...base,
+        headline: "Your internship hasn't started",
+        body: "Time in opens on your start date. If that date is wrong, tell HR.",
+        primary: SCAN_AGAIN,
+      };
+    case "internship-ended":
+      return {
+        ...base,
+        headline: "Your internship has ended",
+        body: "Time in is closed after your end date. If you still need hours, ask HR to extend it.",
+        primary: SCAN_AGAIN,
+      };
+    case "previous-open": {
+      const day = failure.openDate ? formatShortDate(failure.openDate) : "your last day";
+      return {
+        ...base,
+        outcome: "Nothing new was recorded.",
+        headline: "Your last day is still open",
+        body: `Scan the OUT code to close ${day}, then scan IN. After that, file a correction for ${day}.`,
+        primary: { label: "Scan the OUT code", action: "reset" },
+        secondary: CORRECTION,
+      };
+    }
+    case "session-overlap":
+      return {
+        ...base,
+        headline: "This overlaps another record",
+        body: "Another attendance record covers part of this time. File a correction so HR can sort it out.",
         primary: SCAN_AGAIN,
         secondary: CORRECTION,
       };
@@ -224,7 +266,7 @@ export function blockedCopy(
       return {
         icon: "camera",
         headline: "Camera access is off",
-        body: "The scanner needs your camera to read the office QR code. It never records photos or video.",
+        body: "Scanning needs your camera to read the office QR code and take your selfie. Both photos are saved for HR.",
         help: helpFor("camera", context.platform),
         primary: "Try again",
       };

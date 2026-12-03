@@ -3,7 +3,7 @@ import { Check, MapPin, QrCode } from "lucide-react";
 import type { CheckingStep, ScanAction } from "@/lib/ui/scan-state";
 import { cn } from "@/lib/utils";
 
-const ORDER: CheckingStep[] = ["intent", "location", "saving"];
+const ORDER: CheckingStep[] = ["intent", "selfie", "location", "saving"];
 const actionName = (action: ScanAction) => (action === "TIME_IN" ? "Time in" : "Time out");
 
 /** Between decode and the server's answer. Never styled like success (spec 7). */
@@ -24,6 +24,11 @@ export function ScanCheckingView({
       id: "intent" as const,
       label: current > 0 ? "Code read" : "Checking the code",
       detail: current > 0 ? checkpointName : undefined,
+    },
+    {
+      id: "selfie" as const,
+      label: current > 1 ? "Selfie taken" : "Take your selfie",
+      detail: undefined,
     },
     {
       id: "location" as const,

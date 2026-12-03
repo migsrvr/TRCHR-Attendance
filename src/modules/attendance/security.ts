@@ -13,12 +13,12 @@
  *    HttpOnly device token within 12 hours and flags for HR review).
  */
 
+import { MAX_PHOTO_DATA_URL_CHARS } from "@/lib/ui/scan-state";
 import { createHash } from "node:crypto";
 
 export const MIN_PLAUSIBLE_GPS_ACCURACY_METERS = 0.5;
 export const PRE_INTENT_CLOCK_TOLERANCE_MS = 2_000;
 export const MIN_CAMERA_FRAME_VARIANCE = 6.0;
-export const MAX_PHOTO_DATA_URL_CHARS = 96_000;
 export const BUDDY_PUNCH_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 export interface PhotoCaptureFrame {
@@ -49,6 +49,8 @@ export type SecurityCheckOutcome =
         | "PHOTO_BLANK_FRAME";
       readonly message: string;
     };
+
+export { MAX_PHOTO_DATA_URL_CHARS };
 
 export function sha256Hex(input: string): string {
   return createHash("sha256").update(input, "utf8").digest("hex");

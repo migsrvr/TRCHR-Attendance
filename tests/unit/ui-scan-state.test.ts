@@ -34,7 +34,7 @@ function run(state: ScanState, ...events: Parameters<typeof scanReducer>[1][]): 
 
 const ready = run(initialScanState("TIME_IN"), { type: "camera-ready" });
 const decoded = scanReducer(ready, { type: "decoded", token: "TR-IN", requestKey: "k1" });
-const saving = run(decoded, { type: "intent-ok", intent }, { type: "location-ok", location });
+const saving = run(decoded, { type: "intent-ok", intent }, { type: "selfie-ok" }, { type: "location-ok", location });
 
 describe("camera start", () => {
   it("starts in 'starting' and becomes ready when the camera runs", () => {
@@ -63,14 +63,20 @@ describe("checking", () => {
     expect(scanReducer(starting, { type: "decoded", token: "TR-IN", requestKey: "k1" })).toBe(starting);
   });
 
-  it("walks intent -> location -> saving", () => {
-    const located = scanReducer(decoded, { type: "intent-ok", intent });
+  it("takes the selfie before reading the location, so a slow selfie can't stale the fix", () => {
+    const posing = scanReducer(decoded, { type: "intent-ok", intent });
+    expect(posing).toMatchObject({ status: "checking", step: "selfie" });
+    expect(scanReducer(posing, { type: "location-ok", location })).toBe(posing);
+  });
+
+  it("walks intent -> selfie -> location -> saving", () => {
+    const located = run(decoded, { type: "intent-ok", intent }, { type: "selfie-ok" });
     expect(located).toMatchObject({ status: "checking", step: "location", intent });
     expect(saving).toMatchObject({ status: "checking", step: "saving", intent, location, requestKey: "k1" });
   });
 
   it("blocks when location permission is denied", () => {
-    const located = scanReducer(decoded, { type: "intent-ok", intent });
+    const located = run(decoded, { type: "intent-ok", intent }, { type: "selfie-ok" });
     expect(scanReducer(located, { type: "location-denied" })).toMatchObject({
       status: "blocked",
       reason: "location-denied",
@@ -98,7 +104,7 @@ describe("outcomes", () => {
 
   it("remembers which action was attempted (the code's, once known)", () => {
     const outIntent: ScanIntent = { ...intent, action: "TIME_OUT" };
-    const located = run(decoded, { type: "intent-ok", intent: outIntent });
+    const located = run(decoded, { type: "intent-ok", intent: outIntent }, { type: "selfie-ok" });
     expect(scanReducer(located, { type: "failed", failure: { reason: "accuracy" } })).toMatchObject({
       attempted: "TIME_OUT",
     });

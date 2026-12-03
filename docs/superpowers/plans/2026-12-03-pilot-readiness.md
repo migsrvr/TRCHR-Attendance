@@ -5,7 +5,7 @@ Spec: [2026-12-03-vercel-readiness-design.md](../specs/2026-12-03-vercel-readine
 Branch `pilot-readiness` off `production`. One commit per slice. For every behaviour: write the failing test, see it fail, implement, see it pass. After each slice: `npm run typecheck && npm test`.
 
 - [x] Slice 1: production safety (mock lock, photo retention, `prisma:deploy`, Python leftovers)
-- [ ] Slice 2: scanning
+- [x] Slice 2: scanning
 - [ ] Slice 3: accounts, sign-in, privacy
 - [ ] Slice 4: corrections
 - [ ] Slice 5: offices and page guards
