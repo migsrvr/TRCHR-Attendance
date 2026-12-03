@@ -11,10 +11,13 @@ export function AskCorrectionButton({ sessionId, firstName, mock }: { sessionId:
   const [api] = useState(() => (mock ? createMockAttendanceApi() : createHttpAttendanceApi()));
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
 
+  const [failure, setFailure] = useState("");
+
   async function ask() {
     if (state === "sending") return;
     setState("sending");
     const result = await api.askForCorrection(sessionId);
+    if (!result.ok) setFailure(result.message);
     setState(result.ok ? "sent" : "failed");
   }
 
@@ -33,7 +36,7 @@ export function AskCorrectionButton({ sessionId, firstName, mock }: { sessionId:
       </Button>
       {state === "failed" ? (
         <p role="alert" className="text-xs text-attn">
-          Couldn&apos;t send. Check your connection and try again.
+          {failure}
         </p>
       ) : null}
     </>

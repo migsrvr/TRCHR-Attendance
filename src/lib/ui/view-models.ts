@@ -475,6 +475,8 @@ export interface DtrDayVM {
   sessions: DaySessionVM[];
   /** credited: counts; none: no attendance; pending: waiting on a decision; open: still in progress. */
   state: "credited" | "none" | "pending" | "open";
+  /** Credited for the finished sessions while another is still open or held. */
+  partlyPending?: boolean;
   creditedMinutes: number;
   /** Sum of session lengths before policy (only when every session closed). */
   rawMinutes: number | null;

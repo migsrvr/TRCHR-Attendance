@@ -10,7 +10,8 @@ import type { DailyCreditResult } from "@/domain/calculation/types";
 import { creditRoundingToUiRounding, parseStoredPolicy } from "@/domain/policy/schemas";
 import type { PolicyRules } from "@/lib/ui/policy";
 
-export const INTENT_LIFETIME_MS = 60_000;
+/** Covers the QR read, the selfie the intern takes, the GPS fix and the save. */
+export const INTENT_LIFETIME_MS = 180_000;
 export const MAX_LOCATION_AGE_MS = 30_000;
 export const MAX_LOCATION_FUTURE_SKEW_MS = 5_000;
 
@@ -113,6 +114,17 @@ export function aggregateDayCredits(
     totalCreditedMinutes,
     remainingMinutes: Math.max(requiredMinutes - totalCreditedMinutes, 0),
   };
+}
+
+/** Whether an office-local date falls inside the internship (both ends inclusive). */
+export function internshipDateGate(
+  todayIso: string,
+  startDate: Date,
+  endDate: Date | null,
+): "OK" | "NOT_STARTED" | "ENDED" {
+  if (todayIso < dateToIso(startDate)) return "NOT_STARTED";
+  if (endDate && todayIso > dateToIso(endDate)) return "ENDED";
+  return "OK";
 }
 
 export function validateLocationFreshness(

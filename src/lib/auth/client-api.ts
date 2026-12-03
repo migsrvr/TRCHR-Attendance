@@ -6,14 +6,14 @@
  */
 
 export type SignInFailure = "invalid" | "disabled" | "rate-limited" | "network";
-export type SetPasswordFailure = "expired" | "weak" | "rate-limited" | "network";
+export type SetPasswordFailure = "expired" | "weak" | "privacy" | "rate-limited" | "network";
 
 export type SignInResult = { ok: true; redirectTo: string } | { ok: false; reason: SignInFailure };
 export type SetPasswordResult = { ok: true } | { ok: false; reason: SetPasswordFailure };
 
 export interface AuthApi {
   signIn(input: { email: string; password: string; rememberMe: boolean }): Promise<SignInResult>;
-  setPassword(input: { token: string; newPassword: string }): Promise<SetPasswordResult>;
+  setPassword(input: { token: string; newPassword: string; privacyNoticeVersion?: string }): Promise<SetPasswordResult>;
   signOut(): Promise<void>;
 }
 
@@ -30,6 +30,7 @@ const CODE_TO_REASON: Record<string, AuthFailure> = {
   TOKEN_EXPIRED: "expired",
   PASSWORD_TOO_SHORT: "weak",
   PASSWORD_TOO_LONG: "weak",
+  PRIVACY_NOT_ACKNOWLEDGED: "privacy",
 };
 
 export function mapAuthError(status: number, body: unknown): AuthFailure {
@@ -73,8 +74,8 @@ export function createHttpAuthApi(base = "/api/auth", v1Base = "/api/v1"): AuthA
       if (result.status < 300) return { ok: true, redirectTo: homeFor(result.json) };
       return { ok: false, reason: mapAuthError(result.status, result.json) as SignInFailure };
     },
-    async setPassword({ token, newPassword }) {
-      const result = await post(`${v1Base}/auth/setup-password`, { token, newPassword });
+    async setPassword({ token, newPassword, privacyNoticeVersion }) {
+      const result = await post(`${v1Base}/auth/setup-password`, { token, newPassword, privacyNoticeVersion });
       if (!result) return { ok: false, reason: "network" };
       if (result.status < 300) return { ok: true };
       return { ok: false, reason: mapAuthError(result.status, result.json) as SetPasswordFailure };

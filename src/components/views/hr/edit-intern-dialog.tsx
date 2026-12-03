@@ -8,7 +8,7 @@ import { Field, INPUT_CLASSES } from "@/components/ui/field";
 import { createHttpAccountsApi, createMockAccountsApi } from "@/lib/accounts/api";
 import type { InternProfileVM } from "@/lib/ui/view-models";
 
-/** Edit internship modal: transfer department, update required hours, end date, or status. */
+/** Edit modal: correct name or email, transfer department, update required hours, end date, or status. */
 export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: boolean }) {
   const [api] = useState(() => (mock ? createMockAccountsApi() : createHttpAccountsApi()));
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -19,6 +19,9 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [name, setName] = useState(data.name);
+  const [email, setEmail] = useState(data.email);
+  const [savedNote, setSavedNote] = useState("");
 
   const departments = data.availableDepartments ?? [];
 
@@ -30,6 +33,19 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
       setError("Required hours must be a positive whole number.");
       return;
     }
+    const nextName = name.trim();
+    const nextEmail = email.trim().toLowerCase();
+    const nameChanged = nextName !== data.name;
+    const emailChanged = nextEmail !== data.email.toLowerCase();
+    // Only what HR changed is checked, so an older record never blocks other edits.
+    if (nameChanged && nextName.length < 2) {
+      setError("Enter the intern's full name.");
+      return;
+    }
+    if (emailChanged && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+      setError("Enter a valid email address.");
+      return;
+    }
     setError(null);
     setSending(true);
     const result = await api.updateIntern(data.id, {
@@ -38,9 +54,17 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
       requiredMinutes: hoursNum * 60,
       endDate: endDate || null,
       status,
+      ...(nameChanged ? { name: nextName } : {}),
+      ...(emailChanged ? { email: nextEmail } : {}),
     });
     setSending(false);
     if (result.ok) {
+      setSavedNote(
+        [
+          emailChanged ? "They were signed out. If they haven't set a password yet, send a new setup link." : "",
+          result.value.emailSent === false ? "The notice email couldn't be sent, so tell them directly." : "",
+        ].join(" "),
+      );
       setSaved(true);
     } else {
       setError(result.message);
@@ -84,7 +108,7 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
           <div className="flex flex-col gap-4 px-6 pb-6 pt-3">
             <div role="status" className="flex items-start gap-3 rounded-btn bg-pend-bg px-4 py-3">
               <CheckCircle2 aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-settled" />
-              <p className="text-sm leading-[21px]">Internship updated. Audit history has been recorded.</p>
+              <p className="text-sm leading-[21px]">Internship updated. Audit history has been recorded. {savedNote}</p>
             </div>
             <div className="flex justify-end">
               <Button onClick={() => dialogRef.current?.close()}>Done</Button>
@@ -99,6 +123,23 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
                   <p>{error}</p>
                 </div>
               ) : null}
+              <Field id="edit-intern-name" label="Full name">
+                <input
+                  id="edit-intern-name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className={INPUT_CLASSES}
+                />
+              </Field>
+              <Field id="edit-intern-email" label="Email">
+                <input
+                  id="edit-intern-email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className={INPUT_CLASSES}
+                />
+              </Field>
               {departments.length > 0 ? (
                 <Field id="edit-intern-dept" label="Department" className="sm:col-span-2">
                   <select

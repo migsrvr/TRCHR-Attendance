@@ -51,6 +51,8 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL Concurrency & Constraint Invariant
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB_URL;
     process.env.QR_SIGNING_KEY_SECRET = qrSecret;
+    // Prisma loads .env, whose keyring would otherwise win over the secret above.
+    process.env.QR_SIGNING_KEYS_JSON = "";
     process.env.QR_ACTIVE_KID = "k1";
     process.env.QR_ISSUER = "trchr:office";
     process.env.QR_AUDIENCE = "trchr:attendance";

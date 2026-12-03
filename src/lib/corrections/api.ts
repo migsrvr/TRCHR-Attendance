@@ -45,6 +45,8 @@ const MESSAGES: Record<string, string> = {
   REQUEST_FINALIZED: "HR has already decided this request, so it can't take replies.",
   INTERVAL_INVALID: "Those times don't work for that day. Check Time in and Time out.",
   DATE_OUT_OF_RANGE: "Pick a day within your internship.",
+  SESSION_MISMATCH: "That record has changed. Reload this page and try again.",
+  TIME_IN_FUTURE: "Those times haven't happened yet. Use the times you actually came in and left.",
   UNAUTHENTICATED: "You've been signed out. Sign in again, then send it again.",
 };
 

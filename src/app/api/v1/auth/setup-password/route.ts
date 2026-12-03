@@ -13,6 +13,7 @@ const bodySchema = z
   .object({
     token: z.string().min(8).max(512),
     newPassword: z.string().min(10).max(128),
+    privacyNoticeVersion: z.string().max(40).optional(),
   })
   .strict();
 
@@ -27,6 +28,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const redeemed = await redeemSetupToken({
       token: body.token,
       newPassword: body.newPassword,
+      privacyNoticeVersion: body.privacyNoticeVersion,
       correlationId,
     });
 

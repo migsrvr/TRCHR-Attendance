@@ -6,16 +6,16 @@ import { requireApiIntern } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { assertRateLimit, scanRateLimiter } from "@/lib/http/rate-limit";
+import { MAX_PHOTO_DATA_URL_CHARS, MAX_SCAN_BODY_BYTES } from "@/lib/ui/scan-state";
 import { submitScan } from "@/modules/attendance";
 
 export const dynamic = "force-dynamic";
 
-const MAX_SCAN_BODY_BYTES = 160 * 1024;
 const DEVICE_COOKIE_NAME = "trchr_did";
 
 const photoFrameSchema = z
   .object({
-    dataUrl: z.string().min(32).max(96_000),
+    dataUrl: z.string().min(32).max(MAX_PHOTO_DATA_URL_CHARS),
     sha256: z.string().regex(/^[a-fA-F0-9]{64}$/),
     capturedAtUtc: z.string().datetime(),
     facingMode: z.enum(["environment", "user"]),

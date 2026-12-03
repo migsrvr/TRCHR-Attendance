@@ -16,8 +16,8 @@ const NEXT = "/welcome/location";
 
 const PROMISES = [
   "Only turns on when you open Scan",
-  "Turns off as soon as a code is read",
-  "Never saves photos or video",
+  "Each scan saves a photo of the wall code and a selfie",
+  "Only HR can see those photos",
 ];
 
 /** First run, step 2: say what the camera is for, then let the phone ask. */
@@ -87,9 +87,14 @@ export function WelcomeCamera() {
       </FirstRunHero>
       <FirstRunHeading
         title="Allow the camera"
-        body="You'll use it to scan the IN and OUT codes posted at the office entrance."
+        body="You'll use it to scan the IN and OUT codes at the office entrance and to take a selfie."
       />
       <PromiseList items={PROMISES} />
+      <p className="text-center text-xs leading-[18px] text-muted-foreground">
+        <a href="/privacy" className="font-semibold underline">
+          How your data is handled
+        </a>
+      </p>
       {device.inApp ? (
         <PermissionHelp
           copy={{

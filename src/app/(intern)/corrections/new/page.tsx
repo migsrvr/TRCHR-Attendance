@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 
 import { InternShell } from "@/components/shell/intern-shell";
 import { NewCorrectionForm } from "@/components/views/intern/new-correction-form";
+import { ReadOnlyNotice } from "@/components/views/intern/read-only-notice";
 import { isMockModeEnabled } from "@/lib/auth/session";
-import { getNewCorrection } from "@/lib/ui/queries/intern";
+import { getNewCorrection, isInternshipReadOnly } from "@/lib/ui/queries/intern";
 
 export const metadata: Metadata = {
   title: "Request a correction · Top Realty Attendance",
@@ -20,7 +21,7 @@ export default async function NewCorrectionPage({ searchParams }: { searchParams
 
   return (
     <InternShell initials={data.identity.initials} showTabs={false} back={{ href: "/corrections", label: "Corrections" }}>
-      <NewCorrectionForm data={data} mock={isMockModeEnabled()} />
+      {(await isInternshipReadOnly()) ? <ReadOnlyNotice /> : <NewCorrectionForm data={data} mock={isMockModeEnabled()} />}
     </InternShell>
   );
 }

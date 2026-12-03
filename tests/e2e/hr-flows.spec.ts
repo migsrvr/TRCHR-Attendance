@@ -5,6 +5,9 @@ import { expectStylesLoaded, watchPageErrors } from "./helpers";
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test.describe("HR desktop flows", () => {
+  // Each test walks many pages, and the dev server compiles every one on first visit.
+  test.slow();
+
   test("overview, interns add & edit, attendance filters, reviews decision & conflict, and reports render cleanly", async ({
     page,
   }) => {

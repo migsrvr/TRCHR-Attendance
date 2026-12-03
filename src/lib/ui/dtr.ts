@@ -57,10 +57,15 @@ export function datesBetween(from: string, to: string): string[] {
   return dates;
 }
 
-export const isWeekend = (isoDate: string) => [0, 6].includes(date(isoDate).getUTCDay());
+/** Monday to Friday, used when no policy says otherwise (0 = Sunday). */
+export const DEFAULT_WORKDAYS: readonly number[] = [1, 2, 3, 4, 5];
 
-export function workdaysBetween(from: string, to: string): number {
-  return datesBetween(from, to).filter((day) => !isWeekend(day)).length;
+/** True for a day that is not one of the policy's workdays. */
+export const isWeekend = (isoDate: string, workdays: readonly number[] = DEFAULT_WORKDAYS) =>
+  !workdays.includes(date(isoDate).getUTCDay());
+
+export function workdaysBetween(from: string, to: string, workdays: readonly number[] = DEFAULT_WORKDAYS): number {
+  return datesBetween(from, to).filter((day) => !isWeekend(day, workdays)).length;
 }
 
 export function validateRange(from: string, to: string): string | null {

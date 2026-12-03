@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { StatusMark } from "@/components/ui/status-mark";
+import { WelcomeCamera } from "@/components/views/auth/welcome-camera";
 import { ScanBlockedView } from "@/components/views/intern/scan-blocked-view";
 import { ScanCheckingView } from "@/components/views/intern/scan-checking-view";
 import { ScanFailedView } from "@/components/views/intern/scan-failed-view";
@@ -187,5 +188,31 @@ describe("ScanSelfieView", () => {
     expect(html).toContain("Take a quick selfie to save Time in");
     expect(html).toContain("Wall QR OK");
     expect(html).toContain("Take selfie &amp; save Time in");
+  });
+});
+
+describe("scan failure words", () => {
+  it.each([
+    ["no-selfie", "We couldn't take your selfie"],
+    ["internship-not-started", "Your internship hasn't started"],
+    ["internship-ended", "Your internship has ended"],
+    ["session-overlap", "This overlaps another record"],
+  ] as const)("explains %s", (reason, headline) => {
+    expect(failureCopy({ reason }, "TIME_IN").headline).toBe(headline);
+  });
+
+  it("tells the intern how to close a forgotten day", () => {
+    const copy = failureCopy({ reason: "previous-open", openDate: "2026-10-16" }, "TIME_IN");
+    expect(copy.body).toContain("OUT code");
+    expect(copy.body).toContain("Oct 16");
+    expect(copy.secondary?.href).toBe("/corrections/new");
+  });
+
+  it("never claims that photos are not saved", () => {
+    const html = renderToStaticMarkup(<WelcomeCamera />);
+    expect(html).not.toContain("Never saves");
+    expect(html).toContain("selfie");
+    expect(html).toContain('href="/privacy"');
+    expect(blockedCopy("camera-denied", { platform: "android", inApp: null }).body).not.toContain("never records");
   });
 });

@@ -50,7 +50,7 @@ export function dtrCsvRows(page: DtrPageVM): string[][] {
         timeOut!,
         first && day.state === "credited" ? formatDuration(day.creditedMinutes) : "",
         first && day.state === "credited" ? String(day.creditedMinutes) : "",
-        first ? STATE_LABEL[day.state] : "",
+        first ? (day.partlyPending ? "Partly pending" : STATE_LABEL[day.state]) : "",
         first ? notes : "",
       ];
       if (scope.includeRaw) line.push(first && day.rawMinutes !== null ? formatDuration(day.rawMinutes) : "");

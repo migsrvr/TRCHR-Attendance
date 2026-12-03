@@ -22,7 +22,9 @@ describe("InternsView", () => {
     expect(html).toContain("Records kept");
     expect(html).toMatch(/text-muted-foreground[^>]*>Joel Navarro</);
     expect(html).toContain('href="/hr/interns/ana-reyes"');
-    expect(html).not.toContain('href="/hr/interns/rina-mendoza"');
+    // Pending names aren't links; the row menu offers a way to fix a mistyped invite.
+    expect(html).not.toMatch(/<a[^>]*>Rina Mendoza</);
+    expect(html).toMatch(/href="\/hr\/interns\/rina-mendoza"[^>]*>Fix name or email</);
     expect(html).toContain("312h 30m / 486h");
     expect(html).toContain("Starts Oct 26 · 486h required");
     expect(html).toContain('aria-label="More actions for Ana Reyes"');

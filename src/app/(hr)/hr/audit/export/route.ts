@@ -27,7 +27,7 @@ export async function GET(request: Request) {
       entries = log.entries;
     } else {
       await requireApiHr(request);
-      const log = await listAuditEntries({ ...filters, limit: 500 });
+      const log = await listAuditEntries({ ...filters, exportAll: true });
       entries = log.entries;
       timeZone = log.timeZone;
     }

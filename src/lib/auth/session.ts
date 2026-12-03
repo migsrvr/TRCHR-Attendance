@@ -40,17 +40,19 @@ export interface ActiveInternActor extends AuthenticatedActor {
   };
 }
 
+/** Fixtures and skipped page guards are for development and tests only, never production. */
 export function isMockModeEnabled(): boolean {
+  if (process.env.NODE_ENV === "production") return false;
   if (process.env.USE_MOCK_APIS === "1") return true;
   if (process.env.NODE_ENV === "test") return true;
-  if (process.env.NODE_ENV !== "production" && !process.env.DATABASE_URL?.trim()) return true;
+  if (!process.env.DATABASE_URL?.trim()) return true;
   return false;
 }
 
 export function getMockModeReason(): "explicit" | "no-database" | null {
-  if (process.env.NODE_ENV === "test") return null;
+  if (process.env.NODE_ENV === "production" || process.env.NODE_ENV === "test") return null;
   if (process.env.USE_MOCK_APIS === "1") return "explicit";
-  if (process.env.NODE_ENV !== "production" && !process.env.DATABASE_URL?.trim()) return "no-database";
+  if (!process.env.DATABASE_URL?.trim()) return "no-database";
   return null;
 }
 
@@ -132,12 +134,25 @@ const loadCachedInternByUserId = cache(async (userId: string) => {
   });
 });
 
-export async function loadActiveInternActor(actor: AuthenticatedActor): Promise<ActiveInternActor> {
+const loadCachedCompletedInternByUserId = cache(async (userId: string) => {
+  return prisma.internship.findFirst({
+    where: { internUserId: userId, status: "COMPLETED" },
+    include: {
+      department: { select: { name: true } },
+      office: { select: { name: true, timezone: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+});
+
+async function loadInternActor(actor: AuthenticatedActor, allowCompleted: boolean): Promise<ActiveInternActor> {
   if (actor.role !== "INTERN") {
     throw new AppError(403, "FORBIDDEN", "Only intern accounts can perform this action.", false);
   }
 
-  const internship = await loadCachedInternByUserId(actor.userId);
+  const internship =
+    (await loadCachedInternByUserId(actor.userId)) ??
+    (allowCompleted ? await loadCachedCompletedInternByUserId(actor.userId) : null);
 
   if (!internship) {
     throw new AppError(403, "NO_ACTIVE_INTERNSHIP", "No active internship assignment found for this account.", false);
@@ -160,6 +175,16 @@ export async function loadActiveInternActor(actor: AuthenticatedActor): Promise<
       attendanceVersion: internship.attendanceVersion,
     },
   };
+}
+
+/** For scanning and every other write: the internship must be running. */
+export async function loadActiveInternActor(actor: AuthenticatedActor): Promise<ActiveInternActor> {
+  return loadInternActor(actor, false);
+}
+
+/** For viewing records: a completed internship stays readable. */
+export async function loadReadableInternActor(actor: AuthenticatedActor): Promise<ActiveInternActor> {
+  return loadInternActor(actor, true);
 }
 
 export async function requireApiIntern(request: Request): Promise<ActiveInternActor> {
@@ -191,7 +216,7 @@ export async function requirePageIntern(currentPath = "/dashboard"): Promise<Act
     redirect("/hr");
   }
   try {
-    return await loadActiveInternActor(actor);
+    return await loadReadableInternActor(actor);
   } catch {
     redirect("/sign-in");
   }

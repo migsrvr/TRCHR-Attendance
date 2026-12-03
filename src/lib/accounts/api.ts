@@ -21,16 +21,21 @@ export interface UpdateInternRequest {
   requiredMinutes?: number;
   endDate?: string | null;
   status?: "ACTIVE" | "COMPLETED" | "CANCELLED";
+  name?: string;
+  email?: string;
 }
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
 export interface AccountsApi {
-  createIntern(request: CreateInternRequest): Promise<ApiResult<{ id: string }>>;
-  updateIntern(internId: string, request: UpdateInternRequest): Promise<ApiResult<{ internshipId: string; attendanceVersion: number }>>;
+  createIntern(request: CreateInternRequest): Promise<ApiResult<{ id: string; emailSent?: boolean }>>;
+  updateIntern(
+    internId: string,
+    request: UpdateInternRequest,
+  ): Promise<ApiResult<{ internshipId: string; attendanceVersion: number; emailSent?: boolean }>>;
   resendSetupLink(internId: string): Promise<ApiResult<{ sentAtUtc: string }>>;
   signOutEverywhere(internId: string): Promise<ApiResult<{ sessionsEnded: number }>>;
-  setDisabled(internId: string, disabled: boolean): Promise<ApiResult<{ status: "ACTIVE" | "DISABLED" }>>;
+  setDisabled(internId: string, disabled: boolean): Promise<ApiResult<{ status: "ACTIVE" | "PENDING" | "DISABLED" }>>;
 }
 
 const GENERIC = "Couldn't save. Check your connection and try again.";
@@ -38,6 +43,7 @@ const GENERIC = "Couldn't save. Check your connection and try again.";
 const MESSAGES: Record<string, string> = {
   EMAIL_TAKEN: "That email already has an account. Search the directory for it instead.",
   DEPARTMENT_INACTIVE: "That department is turned off. Choose another or reactivate it in Departments.",
+  MAIL_DELIVERY_FAILED: "The email couldn't be sent. Check the company mail settings, then try again.",
   STALE_VERSION: "This intern's record changed. Refresh the page and try again.",
   FORBIDDEN: "Only HR can do this. Sign in with an HR account.",
   UNAUTHENTICATED: "You've been signed out. Sign in again, then try again.",

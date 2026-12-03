@@ -52,7 +52,7 @@ export function assertRateLimit(limiter: RateLimiter, key: string): void {
   }
 }
 
-export const authRateLimiter = createRateLimiter({ windowMs: 60_000, max: 15 });
+export const authRateLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
 export const scanRateLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
 export const correctionRateLimiter = createRateLimiter({ windowMs: 60_000, max: 20 });
 export const reviewRateLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });

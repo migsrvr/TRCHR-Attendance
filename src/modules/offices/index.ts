@@ -8,6 +8,7 @@
 
 import { cache } from "react";
 
+import { officeLocalToUtc } from "@/domain/calculation/engine";
 import { policyRulesToAttendancePolicy, validatePolicy, type PolicyRules } from "@/lib/ui/policy";
 import { prisma } from "@/lib/db";
 import { invalidateOfficeCache } from "@/lib/db/cache";
@@ -19,6 +20,10 @@ import { dateToIso, policyToUiRules } from "@/modules/attendance/credit";
 import { recordAuditEvent } from "@/modules/audit";
 
 const DEFAULT_QR_EXPIRY_DAYS = 30;
+
+function isExpired(expiresAtUtc: Date | null): boolean {
+  return Boolean(expiresAtUtc && expiresAtUtc.getTime() <= Date.now());
+}
 
 export interface PublishPolicyVersionInput {
   readonly actorId: string;
@@ -428,7 +433,7 @@ export async function createPolicyDraft(input: {
           roundingUnitMinutes: 1,
           dailyCapMinutes: 480,
         }) as object,
-        effectiveFromUtc: new Date(`${tomorrowIso}T00:00:00Z`),
+        effectiveFromUtc: officeLocalToUtc(tomorrowIso, "00:00", office.timezone),
       },
     });
 
@@ -510,7 +515,7 @@ export async function savePolicyDraft(input: {
           roundingUnitMinutes: canonical.creditRules.roundingUnitMinutes,
           dailyCapMinutes: canonical.creditRules.dailyCapMinutes,
         },
-        effectiveFromUtc: new Date(`${input.fromIso}T00:00:00Z`),
+        effectiveFromUtc: officeLocalToUtc(input.fromIso, "00:00", office.timezone),
       },
     });
 
@@ -656,19 +661,31 @@ export async function rotateCheckpointCredential(
 /** Issue a signed printable QR token for an active checkpoint (HR print page). */
 export async function issueCheckpointToken(
   checkpointId: string,
-): Promise<{ readonly checkpoint: CheckpointVM; readonly token: string; readonly officeName: string } | null> {
+): Promise<{
+  readonly checkpoint: CheckpointVM;
+  /** Null when the credential has expired and must be rotated. */
+  readonly token: string | null;
+  readonly officeName: string;
+} | null> {
   const checkpoint = await prisma.qrCheckpoint.findUnique({
     where: { id: checkpointId },
     include: { office: true },
   });
   if (!checkpoint || !checkpoint.active) return null;
 
+  // A poster with an expired code would be refused at every scan, so don't print one.
+  if (isExpired(checkpoint.credentialExpiresAtUtc)) {
+    return {
+      checkpoint: mapCheckpoint(checkpoint, checkpoint.office.timezone),
+      token: null,
+      officeName: checkpoint.office.name,
+    };
+  }
+
   const qrConfig = loadQrKeyringConfig();
   const activeSecret = qrConfig.keyring[qrConfig.activeKid]!;
   const expiresAtUtc =
-    checkpoint.credentialExpiresAtUtc && checkpoint.credentialExpiresAtUtc.getTime() > Date.now()
-      ? checkpoint.credentialExpiresAtUtc
-      : new Date(Date.now() + DEFAULT_QR_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+    checkpoint.credentialExpiresAtUtc ?? new Date(Date.now() + DEFAULT_QR_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
 
   const token = await signQrCredential(
     {
@@ -858,7 +875,7 @@ export async function rotateAllActiveCheckpoints(
 /** Issue signed printable QR tokens for every active checkpoint in the primary office. */
 export async function issueAllActiveCheckpointTokens(officeId?: string): Promise<{
   readonly officeName: string;
-  readonly items: readonly { readonly checkpoint: CheckpointVM; readonly token: string }[];
+  readonly items: readonly { readonly checkpoint: CheckpointVM; readonly token: string | null }[];
 }> {
   const office = officeId
     ? await prisma.office.findUnique({ where: { id: officeId } })
@@ -874,13 +891,15 @@ export async function issueAllActiveCheckpointTokens(officeId?: string): Promise
 
   const qrConfig = loadQrKeyringConfig();
   const activeSecret = qrConfig.keyring[qrConfig.activeKid]!;
-  const items: { checkpoint: CheckpointVM; token: string }[] = [];
+  const items: { checkpoint: CheckpointVM; token: string | null }[] = [];
 
   for (const cp of activeCheckpoints) {
+    if (isExpired(cp.credentialExpiresAtUtc)) {
+      items.push({ checkpoint: mapCheckpoint(cp, office.timezone), token: null });
+      continue;
+    }
     const expiresAtUtc =
-      cp.credentialExpiresAtUtc && cp.credentialExpiresAtUtc.getTime() > Date.now()
-        ? cp.credentialExpiresAtUtc
-        : new Date(Date.now() + DEFAULT_QR_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
+      cp.credentialExpiresAtUtc ?? new Date(Date.now() + DEFAULT_QR_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
     const token = await signQrCredential(
       {
         iss: qrConfig.issuer,

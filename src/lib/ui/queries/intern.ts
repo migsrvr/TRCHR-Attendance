@@ -62,6 +62,13 @@ export async function getScanContext(options: { openSince?: string | null } = {}
   return getScanContextData(actor);
 }
 
+/** True once the internship is complete: records stay visible, writes are closed. */
+export async function isInternshipReadOnly(): Promise<boolean> {
+  if (shouldUseFixtures()) return false;
+  const actor = (await requirePageIntern("/dashboard"))!;
+  return actor.internship.status !== "ACTIVE";
+}
+
 export async function getInternHome(): Promise<InternHomeVM> {
   if (shouldUseFixtures()) {
     const today = OCTOBER_DAYS.find((day) => day.dateIso === SNAPSHOT_TODAY);

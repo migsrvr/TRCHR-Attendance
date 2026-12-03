@@ -54,7 +54,7 @@ export function AddInternDialog({
   const [errors, setErrors] = useState<NewInternErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [created, setCreated] = useState<{ name: string; email: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; email: string; emailSent: boolean } | null>(null);
   // One id per intern being added, so a retry after a dropped connection can't create two.
   const [requestId, setRequestId] = useState(newId);
 
@@ -116,7 +116,9 @@ export function AddInternDialog({
       endDate: draft.endDate || null,
     });
     setSending(false);
-    if (result.ok) setCreated({ name: draft.name.trim(), email: draft.email.trim() });
+    if (result.ok) {
+      setCreated({ name: draft.name.trim(), email: draft.email.trim(), emailSent: result.value.emailSent !== false });
+    }
     else setServerError(result.message);
   }
 
@@ -159,9 +161,17 @@ export function AddInternDialog({
             <div role="status" className="flex items-start gap-3 rounded-btn bg-pend-bg px-4 py-3">
               <CheckCircle2 aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-settled" />
               <p className="text-sm leading-[21px]">
-                <span className="font-semibold">{created.name}</span> was added. A setup link is on its way to{" "}
-                <span className="font-semibold">{created.email}</span>. They&apos;ll show as Setup pending until they choose a
-                password.
+                <span className="font-semibold">{created.name}</span> was added.{" "}
+                {created.emailSent ? (
+                  <>
+                    A setup link is on its way to <span className="font-semibold">{created.email}</span>.
+                  </>
+                ) : (
+                  <span className="font-semibold text-attn">
+                    The setup email couldn&apos;t be sent. Check the mail settings, then use Resend in the directory.
+                  </span>
+                )}{" "}
+                They&apos;ll show as Setup pending until they choose a password.
               </p>
             </div>
             <div className="flex flex-wrap justify-end gap-2">

@@ -15,6 +15,8 @@ const patchSchema = z
     requiredMinutes: z.number().int().positive().max(200_000).optional(),
     endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     status: z.enum(["ACTIVE", "COMPLETED", "CANCELLED"]).optional(),
+    name: z.string().trim().min(2).max(100).optional(),
+    email: z.string().trim().email().max(254).optional(),
   })
   .strict();
 
@@ -56,6 +58,8 @@ export async function PATCH(
       requiredMinutes: body.requiredMinutes,
       endDate: body.endDate,
       status: body.status,
+      name: body.name,
+      email: body.email,
       correlationId,
     });
     return jsonResponse(updated, 200, { "X-Correlation-Id": correlationId });

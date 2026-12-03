@@ -9,15 +9,17 @@
 
 import { createHash, randomBytes } from "node:crypto";
 
-import type { CorrectionReasonCategory, InternshipStatus, UserStatus } from "@prisma/client";
+import type { CorrectionReasonCategory, InternshipStatus, Prisma, UserStatus } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 
 import type { AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getCachedDepartments, getCachedOfficeMetadata, invalidateDepartmentsCache } from "@/lib/db/cache";
 import { AppError } from "@/lib/http/errors";
-import { sendSetupLinkEmail } from "@/lib/mail";
+import { sendAccountChangedEmail, sendSetupLinkEmail } from "@/lib/mail";
+import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 import type { CorrectionReason } from "@/lib/ui/correction-form";
+import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { DEFAULT_REQUIRED_HOURS } from "@/lib/ui/intern-form";
@@ -40,6 +42,26 @@ import { recordAuditEvent } from "@/modules/audit";
 const SETUP_TOKEN_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
 const PAGE_SIZE = 25;
 
+/** Whether an email went out, so HR can be told when it did not. */
+async function delivered(send: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await send();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function mailFailed(): AppError {
+  return new AppError(502, "MAIL_DELIVERY_FAILED", "The email could not be sent.", true);
+}
+
+/** An account without a password was never activated, so enabling it leaves it pending. */
+async function enabledStatus(tx: Prisma.TransactionClient, userId: string): Promise<"ACTIVE" | "PENDING"> {
+  const credential = await tx.account.findFirst({ where: { userId, providerId: "credential" } });
+  return credential?.password ? "ACTIVE" : "PENDING";
+}
+
 export interface ProvisionInternInput {
   readonly actorId: string;
   readonly clientRequestId: string;
@@ -59,6 +81,8 @@ export interface ProvisionInternResult {
   readonly userId: string;
   readonly internshipId: string;
   readonly status: "PENDING" | "ACTIVE";
+  /** False when the setup email could not be sent. */
+  readonly emailSent?: boolean;
 }
 
 function hashToken(rawToken: string): string {
@@ -258,19 +282,22 @@ export async function provisionIntern(input: ProvisionInternInput): Promise<Prov
 
   // Deliver email outside database transaction so SMTP latency never holds DB locks
   const setupUrl = buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`);
-  await sendSetupLinkEmail({
-    to: normalizedEmail,
-    firstName: trimmedName.split(/\s+/)[0] || trimmedName,
-    role: "INTERN",
-    setupUrl,
-    expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
-  }).catch(() => undefined);
+  const emailSent = await delivered(() =>
+    sendSetupLinkEmail({
+      to: normalizedEmail,
+      firstName: trimmedName.split(/\s+/)[0] || trimmedName,
+      role: "INTERN",
+      setupUrl,
+      expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
+    }),
+  );
 
   return {
     id: txResult.userId,
     userId: txResult.userId,
     internshipId: txResult.internshipId,
     status: "PENDING",
+    emailSent,
   };
 }
 
@@ -318,6 +345,7 @@ export async function redeemSetupToken(input: {
   readonly token: string;
   readonly newPassword: string;
   readonly correlationId: string;
+  readonly privacyNoticeVersion?: string;
 }): Promise<{ readonly userId: string; readonly email: string; readonly role: "INTERN" | "HR" }> {
   const tokenHash = hashToken(input.token.trim());
   const verification = await prisma.verification.findFirst({
@@ -335,6 +363,11 @@ export async function redeemSetupToken(input: {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user || user.status === "DISABLED") {
     throw new AppError(400, "TOKEN_EXPIRED", "This setup link is no longer valid.", false);
+  }
+
+  // Checked before the one-time link is consumed, so the intern can simply try again.
+  if (user.role === "INTERN" && input.privacyNoticeVersion !== PRIVACY_NOTICE_VERSION) {
+    throw new AppError(422, "PRIVACY_NOT_ACKNOWLEDGED", "Read and accept the privacy notice first.", false);
   }
 
   const check = checkPassword({ password: input.newPassword, repeat: input.newPassword, email: user.email });
@@ -379,13 +412,20 @@ export async function redeemSetupToken(input: {
       },
     });
 
+    // A new password ends sessions opened with the old one.
+    await tx.session.deleteMany({ where: { userId: user.id } });
+
     await recordAuditEvent(tx, {
       actorId: user.id,
       action: "account.activated",
       resourceType: "user",
       resourceId: user.id,
       beforeValues: { status: user.status },
-      afterValues: { status: "ACTIVE", summary: `${user.name} completed password setup` },
+      afterValues: {
+        status: "ACTIVE",
+        ...(user.role === "INTERN" ? { privacyNoticeVersion: PRIVACY_NOTICE_VERSION } : {}),
+        summary: `${user.name} completed password setup`,
+      },
       correlationId: input.correlationId,
     });
   });
@@ -435,22 +475,31 @@ export async function resendSetupLink(input: {
     });
     await recordAuditEvent(tx, {
       actorId: input.actorId,
-      action: "account.setup_link_resent",
+      action: user.status === "ACTIVE" ? "account.password_reset" : "account.setup_link_resent",
       resourceType: "user",
       resourceId: user.id,
-      afterValues: { summary: `Resent setup link to ${user.name}` },
+      afterValues: {
+        summary:
+          user.status === "ACTIVE"
+            ? `Issued a password reset link for ${user.name}`
+            : `Issued a new setup link for ${user.name}`,
+      },
       correlationId: input.correlationId,
     });
   });
 
   const timeZone = user.internships[0]?.office.timezone ?? "Asia/Manila";
-  await sendSetupLinkEmail({
-    to: user.email,
-    firstName: user.name.split(/\s+/)[0] || user.name,
-    role: "INTERN",
-    setupUrl: buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`),
-    expiresLabel: formatExpiryLabel(expiresAt, timeZone),
-  });
+  const sent = await delivered(() =>
+    sendSetupLinkEmail({
+      to: user.email,
+      firstName: user.name.split(/\s+/)[0] || user.name,
+      role: "INTERN",
+      purpose: user.status === "ACTIVE" ? "reset" : "setup",
+      setupUrl: buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`),
+      expiresLabel: formatExpiryLabel(expiresAt, timeZone),
+    }),
+  );
+  if (!sent) throw mailFailed();
 
   return { sentAtUtc: now.toISOString() };
 }
@@ -487,14 +536,14 @@ export async function setUserDisabled(input: {
   readonly targetUserId: string;
   readonly disabled: boolean;
   readonly correlationId: string;
-}): Promise<{ readonly status: "ACTIVE" | "DISABLED" }> {
+}): Promise<{ readonly status: "ACTIVE" | "PENDING" | "DISABLED" }> {
   const user = await prisma.user.findUnique({ where: { id: input.targetUserId } });
   if (!user || user.role !== "INTERN") {
     throw new AppError(404, "INTERN_NOT_FOUND", "Intern account not found.", false);
   }
 
-  const nextStatus: "ACTIVE" | "DISABLED" = input.disabled ? "DISABLED" : "ACTIVE";
-  await prisma.$transaction(async (tx) => {
+  const nextStatus = await prisma.$transaction(async (tx) => {
+    const nextStatus = input.disabled ? ("DISABLED" as const) : await enabledStatus(tx, user.id);
     await tx.user.update({
       where: { id: user.id },
       data: { status: nextStatus },
@@ -514,6 +563,7 @@ export async function setUserDisabled(input: {
       },
       correlationId: input.correlationId,
     });
+    return nextStatus;
   });
 
   return { status: nextStatus };
@@ -527,13 +577,25 @@ export async function updateIntern(input: {
   readonly requiredMinutes?: number;
   readonly endDate?: string | null;
   readonly status?: InternshipStatus;
+  readonly name?: string;
+  readonly email?: string;
   readonly correlationId: string;
-}): Promise<{ readonly internshipId: string; readonly attendanceVersion: number }> {
-  return prisma.$transaction(async (tx) => {
+}): Promise<{ readonly internshipId: string; readonly attendanceVersion: number; readonly emailSent?: boolean }> {
+  const name = input.name?.trim();
+  const email = input.email?.trim().toLowerCase();
+  if (name !== undefined && (name.length < 2 || name.length > 100)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Name must be between 2 and 100 characters.", false);
+  }
+  if (email !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new AppError(400, "VALIDATION_ERROR", "Enter a valid email address.", false);
+  }
+
+  const notices: { to: string; firstName: string; name: string; email: string }[] = [];
+  const result = await prisma.$transaction(async (tx) => {
     const internship = await tx.internship.findFirst({
       where: { internUserId: input.targetUserId },
       include: {
-        intern: { select: { name: true } },
+        intern: { select: { name: true, email: true } },
         department: { select: { name: true } },
         office: { select: { timezone: true } },
       },
@@ -550,6 +612,40 @@ export async function updateIntern(input: {
       internship.attendanceVersion !== input.expectedAttendanceVersion
     ) {
       throw new AppError(409, "STALE_VERSION", "Intern record changed. Refresh before saving.", false);
+    }
+
+    const current = internship.intern;
+    const nextName = name && name !== current.name ? name : undefined;
+    const nextEmail = email && email !== current.email ? email : undefined;
+    if (nextName || nextEmail) {
+      if (nextEmail && (await tx.user.findUnique({ where: { email: nextEmail } }))) {
+        throw new AppError(409, "EMAIL_TAKEN", "That email already has an account.", false);
+      }
+      await tx.user.update({
+        where: { id: input.targetUserId },
+        data: { ...(nextName ? { name: nextName } : {}), ...(nextEmail ? { email: nextEmail } : {}) },
+      });
+      // Sessions and setup links belong to the old address.
+      if (nextEmail) {
+        await tx.session.deleteMany({ where: { userId: input.targetUserId } });
+        await tx.verification.deleteMany({ where: { identifier: setupIdentifier(input.targetUserId) } });
+      }
+      const details = { name: nextName ?? current.name, email: nextEmail ?? current.email };
+      await recordAuditEvent(tx, {
+        actorId: input.actorId,
+        action: "account.intern_identity_updated",
+        resourceType: "user",
+        resourceId: input.targetUserId,
+        beforeValues: { name: current.name, email: current.email },
+        afterValues: {
+          ...details,
+          summary: `Corrected ${nextEmail ? "sign-in email" : "name"} for ${details.name}`,
+        },
+        correlationId: input.correlationId,
+      });
+      for (const to of nextEmail ? [nextEmail, current.email] : [current.email]) {
+        notices.push({ to, firstName: details.name.split(/\s+/)[0] || details.name, ...details });
+      }
     }
 
     let nextDeptName = internship.department.name;
@@ -613,13 +709,17 @@ export async function updateIntern(input: {
         departmentName: nextDeptName,
         requiredMinutes: updated.requiredMinutes,
         status: updated.status,
-        summary: `Updated internship for ${internship.intern.name}`,
+        summary: `Updated internship for ${nextName ?? internship.intern.name}`,
       },
       correlationId: input.correlationId,
     });
 
     return { internshipId: updated.id, attendanceVersion: updated.attendanceVersion };
   });
+
+  if (!notices.length) return result;
+  const sent = await Promise.all(notices.map((notice) => delivered(() => sendAccountChangedEmail(notice))));
+  return { ...result, emailSent: sent.every(Boolean) };
 }
 
 export async function getMe(actor: AuthenticatedActor) {
@@ -818,6 +918,7 @@ export async function listInterns(filters: {
 }
 
 export async function getInternProfile(id: string): Promise<InternProfileVM | null> {
+  const workdayList = await getOfficeWorkdays();
   // Parallelize cached departments alongside the user profile query, and never pull
   // locationEvidence photo blobs for rejected scan counts.
   const [cachedDepts, user] = await Promise.all([
@@ -986,7 +1087,7 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
       requiredMinutes: internship.requiredMinutes,
       workdaysLeft:
         internship.endDate && dateToIso(internship.endDate) >= todayIso
-          ? workdaysBetween(todayIso, dateToIso(internship.endDate))
+          ? workdaysBetween(todayIso, dateToIso(internship.endDate), workdayList)
           : undefined,
       pendingCorrections: openCorrections.length,
       pendingCreditMinutes: 0,
@@ -1233,6 +1334,7 @@ export async function inviteHrUser(input: {
   readonly email: string;
   readonly status: "PENDING";
   readonly setupLinkSentIso: string;
+  readonly emailSent: boolean;
 }> {
   const trimmedName = input.name.trim();
   const normalizedEmail = input.email.trim().toLowerCase();
@@ -1296,15 +1398,18 @@ export async function inviteHrUser(input: {
   });
 
   const setupUrl = buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`);
-  await sendSetupLinkEmail({
-    to: txResult.email,
-    firstName: txResult.name.split(/\s+/)[0] || txResult.name,
-    role: "HR",
-    setupUrl,
-    expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
-  }).catch(() => undefined);
+  const emailSent = await delivered(() =>
+    sendSetupLinkEmail({
+      to: txResult.email,
+      firstName: txResult.name.split(/\s+/)[0] || txResult.name,
+      role: "HR",
+      setupUrl,
+      expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
+    }),
+  );
 
   return {
+    emailSent,
     id: txResult.id,
     name: txResult.name,
     email: txResult.email,
@@ -1350,24 +1455,39 @@ export async function resendHrSetupLink(input: {
 
     await recordAuditEvent(tx, {
       actorId: input.actorId,
-      action: "hr_user.setup_link_resent",
+      action: user.status === "ACTIVE" ? "account.password_reset" : "hr_user.setup_link_resent",
       resourceType: "user",
       resourceId: user.id,
-      afterValues: { summary: `Resent setup link to HR user ${user.name}` },
+      afterValues: {
+        summary:
+          user.status === "ACTIVE"
+            ? `Issued a password reset link for HR user ${user.name}`
+            : `Issued a new setup link for HR user ${user.name}`,
+      },
       correlationId: input.correlationId,
     });
 
-    return { email: user.email, name: user.name, timeZone, sentAtUtc: now.toISOString() };
+    return {
+      email: user.email,
+      name: user.name,
+      active: user.status === "ACTIVE",
+      timeZone,
+      sentAtUtc: now.toISOString(),
+    };
   });
 
   const setupUrl = buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`);
-  await sendSetupLinkEmail({
-    to: txResult.email,
-    firstName: txResult.name.split(/\s+/)[0] || txResult.name,
-    role: "HR",
-    setupUrl,
-    expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
-  }).catch(() => undefined);
+  const sent = await delivered(() =>
+    sendSetupLinkEmail({
+      to: txResult.email,
+      firstName: txResult.name.split(/\s+/)[0] || txResult.name,
+      role: "HR",
+      purpose: txResult.active ? "reset" : "setup",
+      setupUrl,
+      expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
+    }),
+  );
+  if (!sent) throw mailFailed();
 
   return { sentAtUtc: txResult.sentAtUtc };
 }
@@ -1405,7 +1525,7 @@ export async function setHrUserStatus(input: {
   readonly targetUserId: string;
   readonly status: "ACTIVE" | "DISABLED";
   readonly correlationId: string;
-}): Promise<{ readonly status: "ACTIVE" | "DISABLED" }> {
+}): Promise<{ readonly status: "ACTIVE" | "PENDING" | "DISABLED" }> {
   return prisma.$transaction(async (tx) => {
     const target = await tx.user.findUnique({ where: { id: input.targetUserId } });
     if (!target || target.role !== "HR") {
@@ -1424,9 +1544,10 @@ export async function setHrUserStatus(input: {
       }
     }
 
+    const nextStatus = input.status === "DISABLED" ? ("DISABLED" as const) : await enabledStatus(tx, target.id);
     const updated = await tx.user.update({
       where: { id: target.id },
-      data: { status: input.status },
+      data: { status: nextStatus },
     });
 
     if (input.status === "DISABLED") {
@@ -1446,6 +1567,6 @@ export async function setHrUserStatus(input: {
       correlationId: input.correlationId,
     });
 
-    return { status: input.status };
+    return { status: nextStatus };
   });
 }

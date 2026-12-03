@@ -16,6 +16,7 @@ export interface InvitedHrUser {
   email: string;
   status: "PENDING";
   setupLinkSentIso: string;
+  emailSent?: boolean;
 }
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -24,7 +25,7 @@ export interface HrTeamApi {
   inviteHrUser(input: InviteHrUserRequest): Promise<ApiResult<InvitedHrUser>>;
   resendSetupLink(userId: string): Promise<ApiResult<{ sentAtUtc: string }>>;
   signOutEverywhere(userId: string): Promise<ApiResult<{ sessionsEnded: number }>>;
-  setDisabled(userId: string, disabled: boolean): Promise<ApiResult<{ status: "ACTIVE" | "DISABLED" }>>;
+  setDisabled(userId: string, disabled: boolean): Promise<ApiResult<{ status: "ACTIVE" | "PENDING" | "DISABLED" }>>;
 }
 
 const GENERIC = "Couldn't save. Check your connection and try again.";
@@ -32,6 +33,7 @@ const GENERIC = "Couldn't save. Check your connection and try again.";
 const MESSAGES: Record<string, string> = {
   EMAIL_TAKEN: "That email already has an account.",
   CANNOT_DISABLE_SELF: "You can't disable your own HR account.",
+  MAIL_DELIVERY_FAILED: "The email couldn't be sent. Check the company mail settings, then try again.",
   LAST_ACTIVE_HR: "At least one active HR account must remain.",
   ACCOUNT_DISABLED: "Reactivate this HR account before sending a setup link.",
   FORBIDDEN: "Only HR can manage team accounts. Sign in with an HR account.",

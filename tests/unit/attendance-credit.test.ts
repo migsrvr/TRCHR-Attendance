@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { aggregateDayCredits, computeIntentExpiry, validateLocationFreshness } from "@/modules/attendance/credit";
+import {
+  aggregateDayCredits,
+  computeIntentExpiry,
+  internshipDateGate,
+  validateLocationFreshness,
+} from "@/modules/attendance/credit";
 
 const SAMPLE_POLICY_ROW = {
   version: 1,
@@ -84,12 +89,30 @@ describe("attendance credit aggregation & scan validation helpers", () => {
     });
   });
 
-  it("caps intent expiry at the earlier of credential expiry and 60s intent lifetime", () => {
+  it("caps intent expiry at the earlier of credential expiry and the 3 minute intent lifetime", () => {
     const now = new Date("2026-10-19T01:00:00Z");
     const farCred = new Date("2026-12-01T00:00:00Z");
     const soonCred = new Date("2026-10-19T01:00:20Z");
 
-    expect(computeIntentExpiry(farCred, now).toISOString()).toBe("2026-10-19T01:01:00.000Z");
+    expect(computeIntentExpiry(farCred, now).toISOString()).toBe("2026-10-19T01:03:00.000Z");
     expect(computeIntentExpiry(soonCred, now).toISOString()).toBe("2026-10-19T01:00:20.000Z");
+  });
+});
+
+describe("internship date gate", () => {
+  const start = new Date("2026-10-05T00:00:00Z");
+  const end = new Date("2026-12-18T00:00:00Z");
+
+  it.each([
+    ["2026-10-04", "NOT_STARTED"],
+    ["2026-10-05", "OK"],
+    ["2026-12-18", "OK"],
+    ["2026-12-19", "ENDED"],
+  ])("%s is %s", (today, expected) => {
+    expect(internshipDateGate(today, start, end)).toBe(expected);
+  });
+
+  it("never ends an open-ended internship", () => {
+    expect(internshipDateGate("2030-01-01", start, null)).toBe("OK");
   });
 });

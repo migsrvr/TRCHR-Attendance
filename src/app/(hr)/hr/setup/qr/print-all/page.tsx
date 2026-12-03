@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PrintAllButton, QrSvg } from "@/components/views/hr/qr-print";
+import { requirePageHr } from "@/lib/auth/session";
 import { formatLongDate } from "@/lib/ui/format";
 import { getAllActiveCheckpointPrints } from "@/lib/ui/queries/hr";
 
@@ -11,7 +12,10 @@ export const metadata: Metadata = {
 
 /** Multi-page printable bundle: one poster per page (Time in, Time out, etc.) for monthly office posting. */
 export default async function QrPrintAllPage() {
-  const { officeName, items } = await getAllActiveCheckpointPrints();
+  await requirePageHr("/hr/setup");
+  const { officeName, items: all } = await getAllActiveCheckpointPrints();
+  const items = all.flatMap(({ checkpoint, token }) => (token ? [{ checkpoint, token }] : []));
+  const expired = all.filter((item) => !item.token).map((item) => item.checkpoint);
 
   return (
     <div className="min-h-screen bg-white text-foreground">
@@ -26,6 +30,13 @@ export default async function QrPrintAllPage() {
         </div>
         {items.length > 0 ? <PrintAllButton count={items.length} /> : null}
       </div>
+
+      {expired.length > 0 ? (
+        <p role="alert" className="mx-auto mt-4 max-w-xl rounded-btn bg-attn-bg px-4 py-3 text-sm font-semibold text-attn print:hidden">
+          Expired and not printed: {expired.map((checkpoint) => `${checkpoint.name} (${checkpoint.action})`).join(", ")}.
+          Rotate first, then print again.
+        </p>
+      ) : null}
 
       {items.length === 0 ? (
         <main className="mx-auto max-w-xl px-6 py-12 text-center">

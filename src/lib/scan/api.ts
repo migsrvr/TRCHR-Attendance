@@ -65,6 +65,10 @@ const CODE_TO_REASON: Record<string, FailReason> = {
   PHOTO_BLANK_FRAME: "photo-invalid",
   ALREADY_TIMED_IN: "already-in",
   NO_OPEN_SESSION: "not-in",
+  INTERNSHIP_NOT_STARTED: "internship-not-started",
+  INTERNSHIP_ENDED: "internship-ended",
+  PREVIOUS_SESSION_OPEN: "previous-open",
+  SESSION_OVERLAP: "session-overlap",
   UNAUTHENTICATED: "session-expired",
 };
 
@@ -88,6 +92,7 @@ export function mapScanError(status: number, body: unknown): FailureDetail {
     const value = details?.[key];
     if (typeof value === "number" && Number.isFinite(value)) failure[key] = value;
   }
+  if (typeof details?.openDate === "string") failure.openDate = details.openDate;
   return failure;
 }
 

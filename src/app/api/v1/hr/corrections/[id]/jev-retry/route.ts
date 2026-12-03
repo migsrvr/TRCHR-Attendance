@@ -1,4 +1,5 @@
 import { requireApiHr } from "@/lib/auth/session";
+import { processReviewJobSoon } from "@/lib/http/background";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId } from "@/lib/http/guard";
 import { assertRateLimit, reviewRateLimiter } from "@/lib/http/rate-limit";
@@ -22,6 +23,7 @@ export async function POST(
       correctionRequestId: id,
       correlationId,
     });
+    processReviewJobSoon();
     return jsonResponse(result, 202, { "X-Correlation-Id": correlationId });
   } catch (error) {
     return errorResponse(error, correlationId);

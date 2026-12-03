@@ -37,6 +37,7 @@ const MESSAGES: Record<string, string> = {
   REQUEST_CHANGED: "This request changed while you were reading it. Refresh to see the latest before you decide.",
   REQUEST_FINALIZED: "Someone already decided this request. Refresh to see the decision.",
   INTERVAL_OVERLAP: "The proposed times overlap another attendance session on this day.",
+  SESSION_MISMATCH: "The linked record was voided or is for another day. Reject this and ask for a new request.",
   NOTE_REQUIRED: "Write a short note. The intern sees it with your decision.",
   FORBIDDEN: "Only HR can decide requests. Sign in with an HR account.",
   UNAUTHENTICATED: "You've been signed out. Sign in again, then decide again.",

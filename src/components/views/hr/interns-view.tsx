@@ -42,7 +42,10 @@ function InternRow({ row, mock }: { row: InternListRowVM; mock: boolean }) {
   const muted = row.tab === "disabled";
   const progress = hoursProgress(row);
   const links = pending
-    ? []
+    ? [
+        { href: `/hr/interns/${row.id}`, label: "Fix name or email" },
+        { href: "/hr/audit", label: "View setup history" },
+      ]
     : [
         { href: `/hr/interns/${row.id}`, label: "View profile" },
         { href: `/hr/reports?subject=${encodeURIComponent(row.id)}`, label: "Generate DTR" },
@@ -94,11 +97,7 @@ function InternRow({ row, mock }: { row: InternListRowVM; mock: boolean }) {
         {muted ? <div className="mt-0.5 text-xs text-muted-foreground">Records kept</div> : null}
       </td>
       <td className={cn(TD, "pr-5 text-right")}>
-        {links.length ? (
-          <RowActions name={row.name} links={links} />
-        ) : (
-          <RowActions name={row.name} links={[{ href: "/hr/audit", label: "View setup history" }]} />
-        )}
+        <RowActions name={row.name} links={links} />
       </td>
     </tr>
   );

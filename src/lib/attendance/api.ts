@@ -19,7 +19,8 @@ export function createHttpAttendanceApi(base = "/api/v1/hr"): AttendanceApi {
           credentials: "same-origin",
           cache: "no-store",
         });
-        return response.ok ? { ok: true, value: { notified: true } } : { ok: false, message: GENERIC };
+        if (response.ok) return { ok: true, value: { notified: true } };
+        return { ok: false, message: response.status === 502 ? "The email couldn't be sent. Check the company mail settings, then try again." : GENERIC };
       } catch {
         return { ok: false, message: GENERIC };
       }

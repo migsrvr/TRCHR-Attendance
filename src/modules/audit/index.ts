@@ -7,7 +7,11 @@
 
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+import { officeLocalToUtc } from "@/domain/calculation/engine";
+
 import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/http/errors";
+import { addDays } from "@/lib/ui/dtr";
 import { formatClock, officeDateIso } from "@/lib/ui/format";
 import type { AuditCategory, AuditEntryVM, AuditLogVM } from "@/lib/ui/view-models";
 
@@ -71,6 +75,9 @@ export async function recordAuditEvent(db: DbClient, input: RecordAuditEventInpu
     },
   });
 }
+
+export const MAX_AUDIT_EXPORT_ROWS = 10_000;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const VALID_CATEGORIES: readonly AuditCategory[] = [
   "office",
@@ -180,6 +187,8 @@ export async function listAuditEntries(filters: {
   readonly to?: string;
   readonly cursor?: string;
   readonly limit?: number;
+  /** Every matching row for the CSV export, or an error if there are too many. */
+  readonly exportAll?: boolean;
 }): Promise<AuditLogVM & { readonly nextCursor: string | null; readonly timeZone: string }> {
   const office = await prisma.office.findFirst({ select: { timezone: true } });
   const timeZone = office?.timezone ?? "Asia/Manila";
@@ -194,30 +203,42 @@ export async function listAuditEntries(filters: {
   const where: Prisma.AuditEventWhereInput = {};
   if (who === "system") where.actorId = null;
   if (who === "hr") where.actor = { role: "HR" };
-  if (filters.from || filters.to) {
+  // The dates are office days, not UTC days.
+  const from = ISO_DATE.test(filters.from ?? "") ? filters.from : undefined;
+  const to = ISO_DATE.test(filters.to ?? "") ? filters.to : undefined;
+  if (from || to) {
     where.occurredAtUtc = {
-      ...(filters.from ? { gte: new Date(`${filters.from}T00:00:00Z`) } : {}),
-      ...(filters.to ? { lte: new Date(`${filters.to}T23:59:59.999Z`) } : {}),
+      ...(from ? { gte: officeLocalToUtc(from, "00:00", timeZone) } : {}),
+      ...(to ? { lt: officeLocalToUtc(addDays(to, 1), "00:00", timeZone) } : {}),
     };
   }
 
-  const [total, rawRows] = await Promise.all([
+  const needle = query.toLowerCase();
+  // Category and search text are derived from each row, so they are applied here, before paging.
+  const filtered = Boolean(needle) || category !== "all";
+  const readAll = filtered || Boolean(filters.exportAll);
+
+  const [count, rows] = await Promise.all([
     prisma.auditEvent.count({ where }),
     prisma.auditEvent.findMany({
       where,
       include: { actor: { select: { name: true, role: true } } },
       orderBy: [{ occurredAtUtc: "desc" }, { id: "desc" }],
-      take: limit + 1,
-      ...(filters.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
+      take: readAll ? MAX_AUDIT_EXPORT_ROWS : limit + 1,
+      ...(filters.cursor && !readAll ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
     }),
   ]);
 
-  const hasMore = rawRows.length > limit;
-  const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
-  const nextCursor = hasMore ? (pageRows.at(-1)?.id ?? null) : null;
+  if (filters.exportAll && count > MAX_AUDIT_EXPORT_ROWS) {
+    throw new AppError(
+      422,
+      "EXPORT_TOO_LARGE",
+      `The export is over ${MAX_AUDIT_EXPORT_ROWS} rows. Narrow the dates and try again.`,
+      false,
+    );
+  }
 
-  const needle = query.toLowerCase();
-  const entries: AuditEntryVM[] = pageRows
+  const matches = rows
     .map((row): AuditEntryVM => {
       const cat = categoryForResource(row.resourceType, row.action);
       const datePart = officeDateIso(row.occurredAtUtc, timeZone);
@@ -244,6 +265,11 @@ export async function listAuditEntries(filters: {
         .includes(needle);
     });
 
+  const offset = readAll && filters.cursor ? matches.findIndex((entry) => entry.id === filters.cursor) + 1 : 0;
+  const entries = filters.exportAll ? matches : matches.slice(offset, offset + limit);
+  const hasMore = !filters.exportAll && (readAll ? matches.length > offset + limit : rows.length > limit);
+  const nextCursor = hasMore ? (entries.at(-1)?.id ?? null) : null;
+
   const search = new URLSearchParams();
   if (query) search.set("q", query);
   if (who !== "anyone") search.set("who", who);
@@ -256,7 +282,7 @@ export async function listAuditEntries(filters: {
     who,
     category,
     entries,
-    total: query || category !== "all" ? entries.length : total,
+    total: filtered ? matches.length : count,
     exportHref: `/hr/audit/export${search.size ? `?${search}` : ""}`,
     nextCursor,
     timeZone,

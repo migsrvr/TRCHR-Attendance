@@ -12,6 +12,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { getCachedDepartments, getCachedOfficeMetadata } from "@/lib/db/cache";
+import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { AppError } from "@/lib/http/errors";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { toCsv as toRfc4180Csv } from "@/lib/ui/csv";
@@ -192,7 +193,8 @@ export async function buildDtrPage(
           : { ...parsed.scope, subject: { kind: "intern" as const, id: defaultInternId } };
 
       const range = parsed.error ? defaultPeriod(todayIso) : { from: scope.from, to: scope.to };
-      const workdays = workdaysBetween(range.from, range.to);
+      const workdayList = await getOfficeWorkdays(office?.id);
+      const workdays = workdaysBetween(range.from, range.to, workdayList);
       const subtitleTail = `${policyLabel} · ${timeZone} · generated ${todayIso} ${nowClock}`;
 
       // Phase 2 (Scoped Hydration): fetch sessions & corrections ONLY for the selected intern or department.
@@ -235,7 +237,7 @@ export async function buildDtrPage(
           const corr = internship.correctionRequests.find((c) => dateToIso(c.attendanceDate) === dateIso);
 
           if (daySessions.length === 0 && !corr) {
-            if (!isWeekend(dateIso)) {
+            if (!isWeekend(dateIso, workdayList)) {
               days.push({ dateIso, sessions: [], state: "none", creditedMinutes: 0, rawMinutes: null });
             }
             continue;
@@ -260,7 +262,11 @@ export async function buildDtrPage(
               : null;
 
           const dayCredit = credits.byDate.get(dateIso);
-          const state: DtrDayVM["state"] = hasOpen
+          // Finished sessions keep their credit even while another one on the day is unfinished.
+          const partlyPending = hasComplete && (hasOpen || hasReview);
+          const state: DtrDayVM["state"] = partlyPending
+            ? "credited"
+            : hasOpen
             ? "open"
             : hasReview || (!hasComplete && hasOpenCorr)
               ? "pending"
@@ -272,6 +278,7 @@ export async function buildDtrPage(
             dateIso,
             sessions: sessionsVm,
             state,
+            ...(partlyPending ? { partlyPending } : {}),
             creditedMinutes: state === "credited" ? (dayCredit?.creditedMinutes ?? 0) : 0,
             rawMinutes,
             note: dayCredit?.capped ? "Daily cap applied" : dayCredit?.clipped ? "Clipped to schedule" : undefined,
@@ -312,7 +319,7 @@ export async function buildDtrPage(
         } else {
           const { days: allDays, remainingMinutes } = buildInternDays(target);
           estimatedRowCount = allDays.length;
-          const pendingDays = allDays.filter((d) => d.state === "pending");
+          const pendingDays = allDays.filter((d) => d.state === "pending" || d.partlyPending);
 
           report = {
             kind: "intern",
@@ -347,7 +354,7 @@ export async function buildDtrPage(
             name: internship.intern.name,
             creditedMinutes: days.reduce((sum, d) => sum + d.creditedMinutes, 0),
             daysCredited: days.filter((d) => d.state === "credited" && d.creditedMinutes > 0).length,
-            pendingCount: days.filter((d) => d.state === "pending").length,
+            pendingCount: days.filter((d) => d.state === "pending" || d.partlyPending).length,
           };
         });
 

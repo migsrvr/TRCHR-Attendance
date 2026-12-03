@@ -21,6 +21,7 @@ import { sendCorrectionRequestedEmail } from "@/lib/mail";
 import { loadQrKeyringConfig } from "@/lib/qr/signer";
 import { QrVerificationError, verifyQrCredential } from "@/lib/qr/verifier";
 import type { TodaySummary } from "@/lib/scan/api";
+import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import type { ScanContext } from "@/lib/ui/queries/intern";
@@ -44,6 +45,7 @@ import type {
 import {
   aggregateDayCredits,
   computeIntentExpiry,
+  internshipDateGate,
   dateToIso,
   policyToUiRules,
   validateLocationFreshness,
@@ -68,6 +70,7 @@ export interface CreateScanIntentResult {
   readonly action: "TIME_IN" | "TIME_OUT";
   readonly checkpointName: string;
   readonly expiresAtUtc: string;
+  readonly serverNowUtc: string;
 }
 
 export interface SubmitScanInput {
@@ -202,7 +205,23 @@ export async function createScanIntent(input: CreateScanIntentInput): Promise<Cr
         },
       });
 
+      const todayIso = officeDateIso(serverNow, freshInternship.office.timezone);
+      // Time out stays open outside the dates so a started day can always be closed.
+      if (verified.action === "TIME_IN") {
+        const gate = internshipDateGate(todayIso, freshInternship.startDate, freshInternship.endDate);
+        if (gate === "NOT_STARTED") {
+          throw new AppError(409, "INTERNSHIP_NOT_STARTED", "Your internship has not started yet.", false);
+        }
+        if (gate === "ENDED") {
+          throw new AppError(409, "INTERNSHIP_ENDED", "Your internship has ended.", false);
+        }
+      }
+
       if (verified.action === "TIME_IN" && unclosedSession) {
+        const openDate = dateToIso(unclosedSession.attendanceDate);
+        if (openDate < todayIso) {
+          throw new AppError(409, "PREVIOUS_SESSION_OPEN", "An earlier day has no Time out.", false, { openDate });
+        }
         throw new AppError(409, "ALREADY_TIMED_IN", "You already have an open Time in session.", false);
       }
       if (verified.action === "TIME_OUT" && !unclosedSession) {
@@ -234,6 +253,7 @@ export async function createScanIntent(input: CreateScanIntentInput): Promise<Cr
         action: intent.actionSnapshot,
         checkpointName: formatCheckpointLabel(checkpoint.name, checkpoint.action),
         expiresAtUtc: expiresAtUtc.toISOString(),
+        serverNowUtc: serverNow.toISOString(),
       };
     }),
   );
@@ -673,6 +693,26 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
               intent.id,
             );
           }
+          // The database forbids overlapping records; answer clearly instead of failing on it.
+          const overlapping = await tx.attendanceSession.findFirst({
+            where: {
+              internshipId: internship.id,
+              id: { not: expectedSession.id },
+              status: { not: "VOID" },
+              effectiveTimeInUtc: { lt: serverNow },
+              effectiveTimeOutUtc: { gt: expectedSession.effectiveTimeInUtc ?? serverNow },
+            },
+            select: { id: true },
+          });
+          if (overlapping) {
+            return finalize(
+              409,
+              "SESSION_OVERLAP",
+              makeTerminalErrorBody("SESSION_OVERLAP", "This overlaps another attendance record.", input.correlationId),
+              intent.id,
+            );
+          }
+
           const sessionDateIso = dateToIso(expectedSession.attendanceDate);
           crossMidnight = sessionDateIso !== todayIso;
           const updatedSession = await tx.attendanceSession.update({
@@ -691,33 +731,29 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
         let sharedDeviceWarning = false;
         let sharedWithInternName: string | undefined;
         if (deviceIdHash) {
-          const recentOtherScans = await tx.attendanceScan.findMany({
+          // Match the device in the database so no photo data is loaded here.
+          const recentDeviceScans = await tx.attendanceScan.findMany({
             where: {
               receivedAtUtc: { gte: new Date(serverNow.getTime() - 12 * 60 * 60 * 1000) },
               internship: { internUserId: { not: input.actorId } },
+              locationEvidence: { path: ["deviceIdHash"], equals: deviceIdHash },
             },
-            include: {
-              internship: {
-                include: { intern: { select: { id: true, name: true } } },
-              },
+            select: {
+              receivedAtUtc: true,
+              internship: { select: { intern: { select: { id: true, name: true } } } },
             },
             orderBy: { receivedAtUtc: "desc" },
-            take: 40,
+            take: 1,
           });
           const buddyPunch = detectSharedDeviceBuddyPunch({
             currentInternUserId: input.actorId,
             deviceIdHash,
             nowUtc: serverNow,
-            recentDeviceScans: recentOtherScans
-              .filter((s) => {
-                const ev = s.locationEvidence as { deviceIdHash?: string } | null;
-                return ev?.deviceIdHash === deviceIdHash;
-              })
-              .map((s) => ({
-                internUserId: s.internship.intern.id,
-                internName: s.internship.intern.name,
-                receivedAtUtc: s.receivedAtUtc,
-              })),
+            recentDeviceScans: recentDeviceScans.map((s) => ({
+              internUserId: s.internship.intern.id,
+              internName: s.internship.intern.name,
+              receivedAtUtc: s.receivedAtUtc,
+            })),
           });
           if (buddyPunch.flagged) {
             sharedDeviceWarning = true;
@@ -785,7 +821,8 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
         });
 
         return finalize(201, "ACCEPTED", resultPayload as unknown as Prisma.InputJsonValue, intent.id);
-      }),
+      // Photos make these writes heavier than Prisma's 5 s default allows for safely.
+      }, { timeout: 15_000 }),
     );
   } catch (error) {
     // Handle concurrent race on unique (actorId, requestKey) by replaying the committed receipt
@@ -950,6 +987,7 @@ export async function getScanContextData(actor: ActiveInternActor): Promise<Scan
 }
 
 export async function getInternHomeData(actor: ActiveInternActor): Promise<InternHomeVM> {
+  const workdayList = await getOfficeWorkdays(actor.internship.officeId);
   const timeZone = actor.internship.timeZone;
   const now = new Date();
   const todayIso = officeDateIso(now, timeZone);
@@ -1016,7 +1054,7 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
       endDateIso: actor.internship.endDate ? dateToIso(actor.internship.endDate) : todayIso,
       workdaysLeft:
         actor.internship.endDate && dateToIso(actor.internship.endDate) >= todayIso
-          ? workdaysBetween(todayIso, dateToIso(actor.internship.endDate))
+          ? workdaysBetween(todayIso, dateToIso(actor.internship.endDate), workdayList)
           : 0,
     },
     openCorrection: openCorr
@@ -1037,6 +1075,7 @@ export async function getInternHistoryData(
   actor: ActiveInternActor,
   monthIso: string,
 ): Promise<InternHistoryVM> {
+  const workdayList = await getOfficeWorkdays(actor.internship.officeId);
   const timeZone = actor.internship.timeZone;
   const todayIso = officeDateIso(new Date(), timeZone);
   const [year, month] = monthIso.split("-").map(Number) as [number, number];
@@ -1094,7 +1133,17 @@ export async function getInternHistoryData(
     if (!corrByDate.has(iso)) corrByDate.set(iso, c);
   }
 
-  const allDateKeys = Array.from(new Set([...byDate.keys(), ...corrByDate.keys()])).sort((a, b) =>
+  // Past workdays with no record are listed too, so a correction can be filed for them.
+  const startIso = dateToIso(actor.internship.startDate);
+  const endIso = actor.internship.endDate ? dateToIso(actor.internship.endDate) : null;
+  const unrecorded: string[] = [];
+  for (let date = new Date(`${fromIso}T00:00:00Z`); date.getUTCMonth() === month - 1; date.setUTCDate(date.getUTCDate() + 1)) {
+    const iso = dateToIso(date);
+    if (iso < startIso || iso >= todayIso || (endIso && iso > endIso)) continue;
+    if (workdaysBetween(iso, iso, workdayList) > 0) unrecorded.push(iso);
+  }
+
+  const allDateKeys = Array.from(new Set([...byDate.keys(), ...corrByDate.keys(), ...unrecorded])).sort((a, b) =>
     b.localeCompare(a),
   );
 
@@ -1123,7 +1172,7 @@ export async function getInternHistoryData(
   });
 
   const endCap = toIso > todayIso ? todayIso : toIso;
-  const workdays = fromIso <= endCap ? workdaysBetween(fromIso, endCap) : 0;
+  const workdays = fromIso <= endCap ? workdaysBetween(fromIso, endCap, workdayList) : 0;
 
   return {
     identity: {
@@ -1142,6 +1191,7 @@ export async function getInternHistoryData(
 }
 
 export async function getHrTodayOverview(): Promise<HrOverviewVM> {
+  const workdayList = await getOfficeWorkdays();
   const office = await getCachedOfficeMetadata();
   const timeZone = office?.timezone ?? "Asia/Manila";
   const now = new Date();
@@ -1268,8 +1318,8 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
     );
     const startIso = dateToIso(internship.startDate);
     const endIso = internship.endDate ? dateToIso(internship.endDate) : todayIso;
-    const totalWorkdays = Math.max(1, workdaysBetween(startIso, endIso >= startIso ? endIso : startIso));
-    const elapsedWorkdays = startIso <= todayIso ? workdaysBetween(startIso, todayIso) : 0;
+    const totalWorkdays = Math.max(1, workdaysBetween(startIso, endIso >= startIso ? endIso : startIso, workdayList));
+    const elapsedWorkdays = startIso <= todayIso ? workdaysBetween(startIso, todayIso, workdayList) : 0;
     const expectedMinutes = Math.round((internship.requiredMinutes * Math.min(elapsedWorkdays, totalWorkdays)) / totalWorkdays);
 
     return {
@@ -1622,6 +1672,18 @@ export async function askForCorrection(input: {
   }
 
   const dateIso = dateToIso(session.attendanceDate);
+  // Send first, so a request is never recorded as asked when no email went out.
+  try {
+    await sendCorrectionRequestedEmail({
+      to: session.internship.intern.email,
+      firstName: session.internship.intern.name.split(/\s+/)[0] || session.internship.intern.name,
+      dateIso,
+      correctionUrl: buildAppUrl(`/corrections/new?date=${encodeURIComponent(dateIso)}`),
+    });
+  } catch {
+    throw new AppError(502, "MAIL_DELIVERY_FAILED", "The email could not be sent.", true);
+  }
+
   await prisma.$transaction(async (tx) => {
     await tx.attendanceSession.update({
       where: { id: session.id },
@@ -1639,13 +1701,6 @@ export async function askForCorrection(input: {
       correlationId: input.correlationId,
     });
   });
-
-  await sendCorrectionRequestedEmail({
-    to: session.internship.intern.email,
-    firstName: session.internship.intern.name.split(/\s+/)[0] || session.internship.intern.name,
-    dateIso,
-    correctionUrl: buildAppUrl(`/corrections/new?date=${encodeURIComponent(dateIso)}`),
-  }).catch(() => undefined);
 
   return { notified: true };
 }
