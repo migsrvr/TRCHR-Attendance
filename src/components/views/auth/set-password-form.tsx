@@ -82,8 +82,11 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
     }
     setSending(false);
     if (result.reason === "expired") setExpired(true);
-    else if (result.reason === "weak") setError("Choose a longer password.");
+    else if (result.reason === "weak") setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
     else if (result.reason === "privacy") setError("The privacy notice changed. Reload this page, then try again.");
+    else if (result.reason === "rate-limited") setError("Too many tries. Wait a minute, then try again.");
+    else if (result.reason === "server")
+      setError("Something went wrong on our side. Try again in a moment. If it keeps happening, tell HR.");
     else setError("Couldn't save. Check your connection and try again.");
   }
 

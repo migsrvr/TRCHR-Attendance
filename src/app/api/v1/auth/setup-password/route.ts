@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { assertRateLimit, authRateLimiter } from "@/lib/http/rate-limit";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/ui/password";
 import { redeemSetupToken } from "@/modules/accounts";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 const bodySchema = z
   .object({
     token: z.string().min(8).max(512),
-    newPassword: z.string().min(10).max(128),
+    newPassword: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),
     privacyNoticeVersion: z.string().max(40).optional(),
   })
   .strict();
