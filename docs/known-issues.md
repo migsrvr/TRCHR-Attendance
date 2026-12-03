@@ -15,6 +15,7 @@ Last updated: 2026-12-03.
 | Sign-in page says "Ask HR for a new setup link" | `src/components/views/auth/sign-in-form.tsx` | Wording only | |
 | Timelines always assume 08:00–19:00 | `src/lib/db/cache.ts` reads `scheduleRules.workStart/workEnd`, which policies do not store (they store `windows`) | Display only; credited hours are correct | |
 | No holiday calendar | | A holiday on a policy workday shows as "No scans" and counts as a workday | Out of scope for the pilot. |
+| A link click sometimes does nothing | Next.js 15.5.29 client navigation (`next/link`), not app code | About 2–5% of clicks from the review queue to a review never open it; clicking again works | Reproduced locally (built app, real database), also 3 s after load and with `prefetch={false}`. No console error: the router fetches the page and updates its state, but the new page is never shown. 15.5.29 is the latest 15.x; likely needs a Next.js 16 upgrade (not tried). Probably affects any client navigation. |
 
 ## Known limits (by design or deferred)
 
@@ -26,6 +27,9 @@ Last updated: 2026-12-03.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix-real-mode-review-test`: flaky correction test
+- The real-mode correction test timed out on `main` because HR's click on the review link never navigated (Next.js bug above). The test now checks the link's address and opens it with a full page load. App code unchanged.
 
 ### PR #5: automated QA (`qa-automation`)
 - Added checks on every PR, real-mode browser tests, Claude PR review and nightly Claude QA. See `docs/qa-automation.md`.
@@ -58,5 +62,6 @@ Last updated: 2026-12-03.
 - **The database exclusion constraint ignores open sessions.** Overlap checks involving an open session must be done in code, and only for the same date.
 - **Replace a link only after the email is sent.**
 - **Chromium's fake GPS keeps the time it was set.** Set the location after the scan starts, or the server answers `LOCATION_PRE_INTENT`.
+- **Browser tests should follow a `next/link` with `page.goto(href)`, not a click**, unless client navigation is what is being tested (see the open link bug).
 - **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
 - **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.
