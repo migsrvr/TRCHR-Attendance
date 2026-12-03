@@ -11,6 +11,7 @@
 import { writeFileSync } from "node:fs";
 
 import { chromium, devices, expect, type Browser, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+import { BinaryBitmap, HybridBinarizer, QRCodeReader, RGBLuminanceSource } from "@zxing/library";
 
 import { APP_ORIGIN, OFFICE } from "./env";
 
@@ -19,12 +20,51 @@ const HEIGHT = 480;
 /** Largest share of the frame the code may cover, leaving a white quiet zone around it. */
 const QR_MAX_SIZE = 440;
 
+/** Differently signed posters to try before giving up (roughly 1 in 4 can't be read; see posterFrame). */
+const POSTER_ATTEMPTS = 10;
+
 /**
  * Reads the QR poster for one checkpoint on /hr/setup/qr/print-all and returns
- * it as a grey-scale camera frame. The poster's SVG modules are redrawn at a
- * whole number of pixels each, so the frame is as sharp as a printed poster.
+ * it as a grey-scale camera frame that the scan page's decoder can read.
+ *
+ * The scan page reads codes with zxing. On a still, pixel-exact frame, zxing's
+ * finder-pattern search sometimes locks onto a run of data modules that looks
+ * like a corner marker and then never reads the code. Whether this happens
+ * depends on the code's content, and the print page signs the token again on
+ * every load, so roughly one poster in four was unreadable and the scan tests
+ * failed at random. A real phone moves and gets new frames; the fake camera
+ * shows the same frame forever. So each frame is checked with the same zxing
+ * reader first, and an unreadable one is replaced by a newly signed poster.
+ * The scan itself is unchanged: the browser still has to read the code and the
+ * server still has to accept it.
  */
 export async function posterFrame(hrPage: Page, action: "Time in" | "Time out"): Promise<Buffer> {
+  for (let attempt = 1; attempt <= POSTER_ATTEMPTS; attempt += 1) {
+    const frame = await drawPoster(hrPage, action);
+    if (zxingReads(frame)) return frame;
+    // The token's issue time is in whole seconds: a reload within the same second
+    // would sign exactly the same code again.
+    await hrPage.waitForTimeout(1_000);
+  }
+  throw new Error(`zxing could not read any of ${POSTER_ATTEMPTS} differently signed ${action} posters`);
+}
+
+/** True if zxing, configured as the scan page uses it, reads a QR code in the frame. */
+function zxingReads(luma: Buffer): boolean {
+  const source = new RGBLuminanceSource(new Uint8ClampedArray(luma), WIDTH, HEIGHT);
+  try {
+    return new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loads the print page (which signs the poster token again) and redraws the poster's
+ * SVG modules at a whole number of pixels each, so the frame is as sharp as a
+ * printed poster.
+ */
+async function drawPoster(hrPage: Page, action: "Time in" | "Time out"): Promise<Buffer> {
   await hrPage.goto("/hr/setup/qr/print-all");
   const qr = hrPage.getByRole("img", { name: new RegExp(`^QR code for ${action}`) }).first();
   await expect(qr).toBeVisible();
