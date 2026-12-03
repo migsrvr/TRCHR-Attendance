@@ -40,17 +40,19 @@ export interface ActiveInternActor extends AuthenticatedActor {
   };
 }
 
+/** Fixtures and skipped page guards are for development and tests only, never production. */
 export function isMockModeEnabled(): boolean {
+  if (process.env.NODE_ENV === "production") return false;
   if (process.env.USE_MOCK_APIS === "1") return true;
   if (process.env.NODE_ENV === "test") return true;
-  if (process.env.NODE_ENV !== "production" && !process.env.DATABASE_URL?.trim()) return true;
+  if (!process.env.DATABASE_URL?.trim()) return true;
   return false;
 }
 
 export function getMockModeReason(): "explicit" | "no-database" | null {
-  if (process.env.NODE_ENV === "test") return null;
+  if (process.env.NODE_ENV === "production" || process.env.NODE_ENV === "test") return null;
   if (process.env.USE_MOCK_APIS === "1") return "explicit";
-  if (process.env.NODE_ENV !== "production" && !process.env.DATABASE_URL?.trim()) return "no-database";
+  if (!process.env.DATABASE_URL?.trim()) return "no-database";
   return null;
 }
 
