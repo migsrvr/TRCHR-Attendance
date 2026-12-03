@@ -21,6 +21,7 @@ import { sendCorrectionRequestedEmail } from "@/lib/mail";
 import { loadQrKeyringConfig } from "@/lib/qr/signer";
 import { QrVerificationError, verifyQrCredential } from "@/lib/qr/verifier";
 import type { TodaySummary } from "@/lib/scan/api";
+import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import type { ScanContext } from "@/lib/ui/queries/intern";
@@ -986,6 +987,7 @@ export async function getScanContextData(actor: ActiveInternActor): Promise<Scan
 }
 
 export async function getInternHomeData(actor: ActiveInternActor): Promise<InternHomeVM> {
+  const workdayList = await getOfficeWorkdays(actor.internship.officeId);
   const timeZone = actor.internship.timeZone;
   const now = new Date();
   const todayIso = officeDateIso(now, timeZone);
@@ -1052,7 +1054,7 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
       endDateIso: actor.internship.endDate ? dateToIso(actor.internship.endDate) : todayIso,
       workdaysLeft:
         actor.internship.endDate && dateToIso(actor.internship.endDate) >= todayIso
-          ? workdaysBetween(todayIso, dateToIso(actor.internship.endDate))
+          ? workdaysBetween(todayIso, dateToIso(actor.internship.endDate), workdayList)
           : 0,
     },
     openCorrection: openCorr
@@ -1073,6 +1075,7 @@ export async function getInternHistoryData(
   actor: ActiveInternActor,
   monthIso: string,
 ): Promise<InternHistoryVM> {
+  const workdayList = await getOfficeWorkdays(actor.internship.officeId);
   const timeZone = actor.internship.timeZone;
   const todayIso = officeDateIso(new Date(), timeZone);
   const [year, month] = monthIso.split("-").map(Number) as [number, number];
@@ -1137,7 +1140,7 @@ export async function getInternHistoryData(
   for (let date = new Date(`${fromIso}T00:00:00Z`); date.getUTCMonth() === month - 1; date.setUTCDate(date.getUTCDate() + 1)) {
     const iso = dateToIso(date);
     if (iso < startIso || iso >= todayIso || (endIso && iso > endIso)) continue;
-    if (workdaysBetween(iso, iso) > 0) unrecorded.push(iso);
+    if (workdaysBetween(iso, iso, workdayList) > 0) unrecorded.push(iso);
   }
 
   const allDateKeys = Array.from(new Set([...byDate.keys(), ...corrByDate.keys(), ...unrecorded])).sort((a, b) =>
@@ -1169,7 +1172,7 @@ export async function getInternHistoryData(
   });
 
   const endCap = toIso > todayIso ? todayIso : toIso;
-  const workdays = fromIso <= endCap ? workdaysBetween(fromIso, endCap) : 0;
+  const workdays = fromIso <= endCap ? workdaysBetween(fromIso, endCap, workdayList) : 0;
 
   return {
     identity: {
@@ -1188,6 +1191,7 @@ export async function getInternHistoryData(
 }
 
 export async function getHrTodayOverview(): Promise<HrOverviewVM> {
+  const workdayList = await getOfficeWorkdays();
   const office = await getCachedOfficeMetadata();
   const timeZone = office?.timezone ?? "Asia/Manila";
   const now = new Date();
@@ -1314,8 +1318,8 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
     );
     const startIso = dateToIso(internship.startDate);
     const endIso = internship.endDate ? dateToIso(internship.endDate) : todayIso;
-    const totalWorkdays = Math.max(1, workdaysBetween(startIso, endIso >= startIso ? endIso : startIso));
-    const elapsedWorkdays = startIso <= todayIso ? workdaysBetween(startIso, todayIso) : 0;
+    const totalWorkdays = Math.max(1, workdaysBetween(startIso, endIso >= startIso ? endIso : startIso, workdayList));
+    const elapsedWorkdays = startIso <= todayIso ? workdaysBetween(startIso, todayIso, workdayList) : 0;
     const expectedMinutes = Math.round((internship.requiredMinutes * Math.min(elapsedWorkdays, totalWorkdays)) / totalWorkdays);
 
     return {

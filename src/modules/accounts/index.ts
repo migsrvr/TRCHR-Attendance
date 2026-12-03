@@ -19,6 +19,7 @@ import { AppError } from "@/lib/http/errors";
 import { sendAccountChangedEmail, sendSetupLinkEmail } from "@/lib/mail";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 import type { CorrectionReason } from "@/lib/ui/correction-form";
+import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { DEFAULT_REQUIRED_HOURS } from "@/lib/ui/intern-form";
@@ -917,6 +918,7 @@ export async function listInterns(filters: {
 }
 
 export async function getInternProfile(id: string): Promise<InternProfileVM | null> {
+  const workdayList = await getOfficeWorkdays();
   // Parallelize cached departments alongside the user profile query, and never pull
   // locationEvidence photo blobs for rejected scan counts.
   const [cachedDepts, user] = await Promise.all([
@@ -1085,7 +1087,7 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
       requiredMinutes: internship.requiredMinutes,
       workdaysLeft:
         internship.endDate && dateToIso(internship.endDate) >= todayIso
-          ? workdaysBetween(todayIso, dateToIso(internship.endDate))
+          ? workdaysBetween(todayIso, dateToIso(internship.endDate), workdayList)
           : undefined,
       pendingCorrections: openCorrections.length,
       pendingCreditMinutes: 0,

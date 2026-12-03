@@ -13,6 +13,7 @@ const prisma = {
   correctionRequest: { findUnique: vi.fn(), findMany: vi.fn() },
   hrReview: { findUnique: vi.fn() },
   attendanceSession: { findMany: vi.fn() },
+  attendancePolicyVersion: { findFirst: vi.fn() },
 };
 
 vi.mock("@/lib/db", () => ({ prisma }));

@@ -37,6 +37,9 @@ function Sessions({ day, eachSession }: { day: DtrDayVM; eachSession: boolean })
       </>
     );
   }
+  if (day.partlyPending) {
+    return <>{day.sessions.map((session) => `${session.start}–${session.end ?? "…"}`).join(", ")}</>;
+  }
   if (!eachSession) {
     const summary = `${day.sessions[0]!.start}–${day.sessions.at(-1)!.end}`;
     return (
@@ -114,6 +117,7 @@ function InternTable({ report, data }: { report: DtrInternReportVM; data: DtrPag
                       </Link>
                     ) : null}
                     {day.state === "open" ? "In progress, not counted yet" : null}
+                    {day.partlyPending ? <span className="font-semibold text-pend">Partly pending</span> : null}
                     {day.note ? <span>{day.note}</span> : null}
                   </span>
                 </td>
@@ -187,13 +191,14 @@ function DepartmentTable({ report }: { report: DtrDepartmentReportVM }) {
 function PendingNotice({ report }: { report: DtrInternReportVM }) {
   const first = report.intern.name.split(" ")[0];
   const [only] = report.pending;
+  const partly = report.days.some((day) => day.partlyPending);
   return (
     <div className="mx-5 mb-4 flex items-start gap-2.5 rounded-btn bg-pend-bg px-4 py-3">
       <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-pend" />
       <p className="text-[13px] leading-[19px]">
         {report.pending.length === 1 && only ? (
           <>
-            <span className="font-semibold text-pend">{formatShortDate(only.dateIso)} is not in the total yet.</span> {first}&apos;s{" "}
+            <span className="font-semibold text-pend">{formatShortDate(only.dateIso)} {partly ? "has time" : "is"} not in the total yet.</span> {first}&apos;s{" "}
             {only.reason} correction is still open. Decide it first if this DTR is final, or export now and the row is marked
             pending.{" "}
             <Link href={only.href} className="font-semibold text-primary hover:underline">
@@ -202,7 +207,7 @@ function PendingNotice({ report }: { report: DtrInternReportVM }) {
           </>
         ) : (
           <>
-            <span className="font-semibold text-pend">{report.pending.length} days are not in the total yet.</span> Their
+            <span className="font-semibold text-pend">{report.pending.length} days {partly ? "have time" : "are"} not in the total yet.</span> Their
             requests are still open. Decide them first if this DTR is final, or export now and the rows are marked pending.
           </>
         )}

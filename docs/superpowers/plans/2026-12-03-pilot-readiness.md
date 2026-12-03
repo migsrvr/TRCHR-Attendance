@@ -9,7 +9,7 @@ Branch `pilot-readiness` off `production`. One commit per slice. For every behav
 - [x] Slice 3: accounts, sign-in, privacy
 - [x] Slice 4: corrections
 - [x] Slice 5: offices and page guards
-- [ ] Slice 6: reports and audit log
+- [x] Slice 6: reports and audit log
 - [ ] Slice 7: missing tests
 - [ ] Slice 8: docs
 - [ ] Final: typecheck, lint, test, test:e2e, build, audit, integration suite (needs `TEST_DATABASE_URL`)
