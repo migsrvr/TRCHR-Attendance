@@ -18,10 +18,12 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function SignInPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const next = typeof params.next === "string" ? params.next : undefined;
+  // Set by set-password when the password saved but signing in afterwards did not work.
+  const passwordSaved = params.notice === "password-saved";
 
   return (
     <AuthFrame variant="brand">
-      <SignInForm mock={isMockModeEnabled()} next={next} />
+      <SignInForm mock={isMockModeEnabled()} next={next} passwordSaved={passwordSaved} />
     </AuthFrame>
   );
 }

@@ -91,6 +91,8 @@ export interface SetupLinkVM {
   email: string;
   firstName: string;
   role: "INTERN" | "HR";
+  /** "reset": HR sent it to an account that is already active; "setup": first password. */
+  purpose: "setup" | "reset";
   department?: string;
   startDateIso?: string;
   /** e.g. "Oct 25 at 6:00 PM". */

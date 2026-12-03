@@ -25,10 +25,17 @@ export default async function SetPasswordPage({ searchParams }: { searchParams: 
   ) : (
     <AuthFrame
       variant="brand"
-      panel={{
-        title: "One step to finish your account",
-        body: "Choose a password. Next time, sign in with your email and this password.",
-      }}
+      panel={
+        link?.purpose === "reset"
+          ? {
+              title: "Reset your password",
+              body: "Choose a new password. Next time, sign in with your email and the new password.",
+            }
+          : {
+              title: "One step to finish your account",
+              body: "Choose a password. Next time, sign in with your email and this password.",
+            }
+      }
     >
       {form}
     </AuthFrame>

@@ -16,6 +16,7 @@ import type { AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getCachedDepartments, getCachedOfficeMetadata, invalidateDepartmentsCache } from "@/lib/db/cache";
 import { AppError } from "@/lib/http/errors";
+import { logWarn } from "@/lib/http/logger";
 import { sendAccountChangedEmail, sendSetupLinkEmail } from "@/lib/mail";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 import type { CorrectionReason } from "@/lib/ui/correction-form";
@@ -110,6 +111,42 @@ function formatExpiryLabel(expiresAt: Date, timeZone: string): string {
     timeZone,
   }).format(expiresAt);
   return `${datePart} at ${timePart}`;
+}
+
+/**
+ * Emails someone a new setup or reset link. Their previous link keeps working
+ * until the email has gone out: if sending fails, only the unsent link is
+ * removed, nothing is recorded as sent, and MAIL_DELIVERY_FAILED is thrown.
+ */
+async function sendReplacementSetupLink(input: {
+  readonly userId: string;
+  readonly send: (link: { readonly setupUrl: string; readonly expiresAt: Date }) => Promise<unknown>;
+  /** Runs in the transaction that retires the older links, e.g. for the audit entry. */
+  readonly onSent: (tx: Prisma.TransactionClient) => Promise<void>;
+}): Promise<Date> {
+  const rawToken = createRawSetupToken();
+  const expiresAt = new Date(Date.now() + SETUP_TOKEN_TTL_MS);
+  const identifier = setupIdentifier(input.userId);
+  const created = await prisma.verification.create({
+    data: { identifier, value: hashToken(rawToken), expiresAt },
+  });
+
+  const setupUrl = buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`);
+  if (!(await delivered(() => input.send({ setupUrl, expiresAt })))) {
+    // Nobody received this link, so it should not stay usable.
+    await prisma.verification.deleteMany({ where: { id: created.id } }).catch(() => {
+      logWarn("accounts.unsent_setup_link_not_removed", { userId: input.userId });
+    });
+    throw mailFailed();
+  }
+
+  const sentAt = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.verification.deleteMany({ where: { identifier, id: { not: created.id } } });
+    await tx.user.update({ where: { id: input.userId }, data: { setupLinkSentAtUtc: sentAt } });
+    await input.onSent(tx);
+  });
+  return sentAt;
 }
 
 function mapReasonCategory(category: CorrectionReasonCategory): CorrectionReason {
@@ -335,6 +372,8 @@ export async function getSetupLinkByToken(rawToken: string | undefined): Promise
     email: user.email,
     firstName: user.name.split(/\s+/)[0] || user.name,
     role: user.role,
+    // Same signal that picked the email's wording when HR sent the link.
+    purpose: user.status === "ACTIVE" ? "reset" : "setup",
     department: activeInternship?.department.name,
     startDateIso: activeInternship ? dateToIso(activeInternship.startDate) : undefined,
     expiresLabel: formatExpiryLabel(verification.expiresAt, timeZone),
@@ -384,6 +423,8 @@ export async function redeemSetupToken(input: {
     if (deleted.count === 0) {
       throw new AppError(400, "TOKEN_EXPIRED", "This setup link has already been redeemed.", false);
     }
+    // An older link may still be live while a replacement was being emailed.
+    await tx.verification.deleteMany({ where: { identifier: setupIdentifier(user.id) } });
 
     const existingCredential = await tx.account.findFirst({
       where: { userId: user.id, providerId: "credential" },
@@ -455,53 +496,35 @@ export async function resendSetupLink(input: {
     throw new AppError(409, "ACCOUNT_DISABLED", "Enable the account before sending a setup link.", false);
   }
 
-  const rawToken = createRawSetupToken();
-  const tokenHash = hashToken(rawToken);
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + SETUP_TOKEN_TTL_MS);
-
-  await prisma.$transaction(async (tx) => {
-    await tx.verification.deleteMany({ where: { identifier: setupIdentifier(user.id) } });
-    await tx.verification.create({
-      data: {
-        identifier: setupIdentifier(user.id),
-        value: tokenHash,
-        expiresAt,
-      },
-    });
-    await tx.user.update({
-      where: { id: user.id },
-      data: { setupLinkSentAtUtc: now },
-    });
-    await recordAuditEvent(tx, {
-      actorId: input.actorId,
-      action: user.status === "ACTIVE" ? "account.password_reset" : "account.setup_link_resent",
-      resourceType: "user",
-      resourceId: user.id,
-      afterValues: {
-        summary:
-          user.status === "ACTIVE"
-            ? `Issued a password reset link for ${user.name}`
-            : `Issued a new setup link for ${user.name}`,
-      },
-      correlationId: input.correlationId,
-    });
+  const timeZone = user.internships[0]?.office.timezone ?? "Asia/Manila";
+  const sentAt = await sendReplacementSetupLink({
+    userId: user.id,
+    send: ({ setupUrl, expiresAt }) =>
+      sendSetupLinkEmail({
+        to: user.email,
+        firstName: user.name.split(/\s+/)[0] || user.name,
+        role: "INTERN",
+        purpose: user.status === "ACTIVE" ? "reset" : "setup",
+        setupUrl,
+        expiresLabel: formatExpiryLabel(expiresAt, timeZone),
+      }),
+    onSent: (tx) =>
+      recordAuditEvent(tx, {
+        actorId: input.actorId,
+        action: user.status === "ACTIVE" ? "account.password_reset" : "account.setup_link_resent",
+        resourceType: "user",
+        resourceId: user.id,
+        afterValues: {
+          summary:
+            user.status === "ACTIVE"
+              ? `Issued a password reset link for ${user.name}`
+              : `Issued a new setup link for ${user.name}`,
+        },
+        correlationId: input.correlationId,
+      }),
   });
 
-  const timeZone = user.internships[0]?.office.timezone ?? "Asia/Manila";
-  const sent = await delivered(() =>
-    sendSetupLinkEmail({
-      to: user.email,
-      firstName: user.name.split(/\s+/)[0] || user.name,
-      role: "INTERN",
-      purpose: user.status === "ACTIVE" ? "reset" : "setup",
-      setupUrl: buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`),
-      expiresLabel: formatExpiryLabel(expiresAt, timeZone),
-    }),
-  );
-  if (!sent) throw mailFailed();
-
-  return { sentAtUtc: now.toISOString() };
+  return { sentAtUtc: sentAt.toISOString() };
 }
 
 export async function revokeUserSessions(input: {
@@ -1423,73 +1446,45 @@ export async function resendHrSetupLink(input: {
   readonly targetUserId: string;
   readonly correlationId: string;
 }): Promise<{ readonly sentAtUtc: string }> {
-  const rawToken = createRawSetupToken();
-  const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + SETUP_TOKEN_TTL_MS);
+  const user = await prisma.user.findUnique({ where: { id: input.targetUserId } });
+  if (!user || user.role !== "HR") {
+    throw new AppError(404, "HR_USER_NOT_FOUND", "HR user not found.", false);
+  }
+  if (user.status === "DISABLED") {
+    throw new AppError(409, "ACCOUNT_DISABLED", "Reactivate this HR account before sending a setup link.", false);
+  }
 
-  const txResult = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id: input.targetUserId } });
-    if (!user || user.role !== "HR") {
-      throw new AppError(404, "HR_USER_NOT_FOUND", "HR user not found.", false);
-    }
-    if (user.status === "DISABLED") {
-      throw new AppError(409, "ACCOUNT_DISABLED", "Reactivate this HR account before sending a setup link.", false);
-    }
+  const office = await prisma.office.findFirst({ select: { timezone: true }, orderBy: { createdAt: "asc" } });
+  const timeZone = office?.timezone ?? "Asia/Manila";
+  const active = user.status === "ACTIVE";
 
-    const office = await tx.office.findFirst({ select: { timezone: true }, orderBy: { createdAt: "asc" } });
-    const timeZone = office?.timezone ?? "Asia/Manila";
-    const now = new Date();
-
-    await tx.user.update({
-      where: { id: user.id },
-      data: { setupLinkSentAtUtc: now },
-    });
-    await tx.verification.deleteMany({ where: { identifier: setupIdentifier(user.id) } });
-    await tx.verification.create({
-      data: {
-        identifier: setupIdentifier(user.id),
-        value: tokenHash,
-        expiresAt,
-      },
-    });
-
-    await recordAuditEvent(tx, {
-      actorId: input.actorId,
-      action: user.status === "ACTIVE" ? "account.password_reset" : "hr_user.setup_link_resent",
-      resourceType: "user",
-      resourceId: user.id,
-      afterValues: {
-        summary:
-          user.status === "ACTIVE"
+  const sentAt = await sendReplacementSetupLink({
+    userId: user.id,
+    send: ({ setupUrl, expiresAt }) =>
+      sendSetupLinkEmail({
+        to: user.email,
+        firstName: user.name.split(/\s+/)[0] || user.name,
+        role: "HR",
+        purpose: active ? "reset" : "setup",
+        setupUrl,
+        expiresLabel: formatExpiryLabel(expiresAt, timeZone),
+      }),
+    onSent: (tx) =>
+      recordAuditEvent(tx, {
+        actorId: input.actorId,
+        action: active ? "account.password_reset" : "hr_user.setup_link_resent",
+        resourceType: "user",
+        resourceId: user.id,
+        afterValues: {
+          summary: active
             ? `Issued a password reset link for HR user ${user.name}`
             : `Issued a new setup link for HR user ${user.name}`,
-      },
-      correlationId: input.correlationId,
-    });
-
-    return {
-      email: user.email,
-      name: user.name,
-      active: user.status === "ACTIVE",
-      timeZone,
-      sentAtUtc: now.toISOString(),
-    };
+        },
+        correlationId: input.correlationId,
+      }),
   });
 
-  const setupUrl = buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`);
-  const sent = await delivered(() =>
-    sendSetupLinkEmail({
-      to: txResult.email,
-      firstName: txResult.name.split(/\s+/)[0] || txResult.name,
-      role: "HR",
-      purpose: txResult.active ? "reset" : "setup",
-      setupUrl,
-      expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
-    }),
-  );
-  if (!sent) throw mailFailed();
-
-  return { sentAtUtc: txResult.sentAtUtc };
+  return { sentAtUtc: sentAt.toISOString() };
 }
 
 export async function revokeHrSessions(input: {

@@ -44,7 +44,14 @@ describe("createMockAuthApi", () => {
 
   it("sets a password unless the token is 'expired'", async () => {
     const api = createMockAuthApi({ delayMs: 0 });
-    await expect(api.setPassword({ token: "demo-intern", newPassword: "leasing2026" })).resolves.toEqual({ ok: true });
+    await expect(api.setPassword({ token: "demo-intern", newPassword: "leasing2026" })).resolves.toEqual({
+      ok: true,
+      redirectTo: "/welcome/camera",
+    });
+    await expect(api.setPassword({ token: "demo-hr", newPassword: "leasing2026" })).resolves.toEqual({
+      ok: true,
+      redirectTo: "/hr",
+    });
     await expect(api.setPassword({ token: "expired", newPassword: "leasing2026" })).resolves.toEqual({
       ok: false,
       reason: "expired",
@@ -62,6 +69,23 @@ describe("createHttpAuthApi setPassword", () => {
   }
 
   const input = { token: "setup-token", newPassword: "leasing2026" };
+
+  it("follows the page the server chose", async () => {
+    replyWith(200, { ok: true, role: "INTERN", signedIn: true, redirectTo: "/welcome/camera" });
+    await expect(createHttpAuthApi().setPassword(input)).resolves.toEqual({ ok: true, redirectTo: "/welcome/camera" });
+    replyWith(200, { ok: true, role: "HR", signedIn: false, redirectTo: "/sign-in?notice=password-saved" });
+    await expect(createHttpAuthApi().setPassword(input)).resolves.toEqual({
+      ok: true,
+      redirectTo: "/sign-in?notice=password-saved",
+    });
+  });
+
+  it("goes to sign in when the server names no page, or one on another site", async () => {
+    replyWith(200, { ok: true });
+    await expect(createHttpAuthApi().setPassword(input)).resolves.toEqual({ ok: true, redirectTo: "/sign-in" });
+    replyWith(200, { ok: true, redirectTo: "//evil.example/hr" });
+    await expect(createHttpAuthApi().setPassword(input)).resolves.toEqual({ ok: true, redirectTo: "/sign-in" });
+  });
 
   it("reports a weak password when the server rejects the body", async () => {
     replyWith(400, { error: { code: "VALIDATION_ERROR", message: "Invalid request body." } });

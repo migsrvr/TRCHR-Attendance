@@ -2,7 +2,8 @@
  * Browser-side sign-in, password setup, and sign-out client.
  * - Sign-in and sign-out call Better Auth routes (/api/auth/sign-in/email, /api/auth/sign-out).
  * - Password setup calls POST /api/v1/auth/setup-password so redeeming the link
- *   atomically activates the PENDING account and establishes a live session cookie.
+ *   atomically activates the PENDING account and, when sign-in succeeds, establishes a
+ *   live session cookie. The reply says where to go next; the client follows it.
  */
 
 export type SignInFailure = "invalid" | "disabled" | "rate-limited" | "network";
@@ -10,7 +11,8 @@ export type SignInFailure = "invalid" | "disabled" | "rate-limited" | "network";
 export type SetPasswordFailure = "expired" | "weak" | "privacy" | "rate-limited" | "server" | "network";
 
 export type SignInResult = { ok: true; redirectTo: string } | { ok: false; reason: SignInFailure };
-export type SetPasswordResult = { ok: true } | { ok: false; reason: SetPasswordFailure };
+/** redirectTo: where the server sends the person next (sign-in when it could not sign them in). */
+export type SetPasswordResult = { ok: true; redirectTo: string } | { ok: false; reason: SetPasswordFailure };
 
 export interface AuthApi {
   signIn(input: { email: string; password: string; rememberMe: boolean }): Promise<SignInResult>;
@@ -66,6 +68,12 @@ async function post(path: string, body: unknown): Promise<{ status: number; json
   }
 }
 
+/** The page the set-password reply names, if it is on this site; sign-in otherwise. */
+function setPasswordRedirect(json: unknown): string {
+  const to = (json as { redirectTo?: unknown } | null)?.redirectTo;
+  return typeof to === "string" && to.startsWith("/") && !to.startsWith("//") ? to : "/sign-in";
+}
+
 /** Where a signed-in user lands, by role. */
 function homeFor(json: unknown): string {
   const role = (json as { user?: { role?: unknown } } | null)?.user?.role;
@@ -83,7 +91,7 @@ export function createHttpAuthApi(base = "/api/auth", v1Base = "/api/v1"): AuthA
     async setPassword({ token, newPassword, privacyNoticeVersion }) {
       const result = await post(`${v1Base}/auth/setup-password`, { token, newPassword, privacyNoticeVersion });
       if (!result) return { ok: false, reason: "network" };
-      if (result.status < 300) return { ok: true };
+      if (result.status < 300) return { ok: true, redirectTo: setPasswordRedirect(result.json) };
       // The setup route's body check fails on a password outside the length rules.
       if (errorCode(result.json) === "VALIDATION_ERROR") return { ok: false, reason: "weak" };
       // A reply came back, so this is never the connection.
@@ -110,7 +118,8 @@ export function createMockAuthApi(options: { delayMs?: number } = {}): AuthApi {
     },
     async setPassword({ token }) {
       await wait();
-      return token === "expired" ? { ok: false, reason: "expired" } : { ok: true };
+      if (token === "expired") return { ok: false, reason: "expired" };
+      return { ok: true, redirectTo: token.includes("hr") ? "/hr" : "/welcome/camera" };
     },
     async signOut() {
       await wait();

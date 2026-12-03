@@ -22,7 +22,7 @@ function ExpiredLink() {
         <div>
           <h1 className="font-heading text-2xl font-bold uppercase leading-[30px] tracking-[0.01em]">This link has expired</h1>
           <p className="mt-2 text-sm leading-[21px] text-muted-foreground">
-            Setup links work once and only for a few days. Ask HR to send you a new one, then open it on this phone.
+            Password links from HR work once and only for a few days. Ask HR to send you a new one.
           </p>
         </div>
       </section>
@@ -47,6 +47,8 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
   if (expired || !link) return <ExpiredLink />;
 
   const isIntern = link.role === "INTERN";
+  // HR sent this to an account that already has a password.
+  const isReset = link.purpose === "reset";
   const check = checkPassword({ password, repeat, email: link.email });
   const rules = [
     { key: "minLength", label: `At least ${MIN_PASSWORD_LENGTH} characters`, met: check.minLength },
@@ -77,7 +79,8 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
       ...(isIntern ? { privacyNoticeVersion: PRIVACY_NOTICE_VERSION } : {}),
     });
     if (result.ok) {
-      window.location.assign(isIntern ? "/welcome/camera" : "/hr");
+      // The server says where to go: on, or to sign in if it could not sign the person in.
+      window.location.assign(result.redirectTo);
       return;
     }
     setSending(false);
@@ -100,11 +103,15 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-4 px-6 pb-safe-or-4 pt-6">
       <div>
-        <h1 className="font-heading text-[26px] font-bold uppercase leading-8 tracking-[0.01em]">Welcome, {link.firstName}</h1>
+        <h1 className="font-heading text-[26px] font-bold uppercase leading-8 tracking-[0.01em]">
+          {isReset ? "Choose a new password" : `Welcome, ${link.firstName}`}
+        </h1>
         <p className="mt-1 text-sm leading-[21px] text-muted-foreground">
-          {isIntern && link.department && link.startDateIso
-            ? `HR set up your internship: ${link.department}, starting ${formatShortDate(link.startDateIso)}. Choose a password to finish your account.`
-            : "Your HR account is ready. Choose a password to finish setting it up."}
+          {isReset
+            ? `Hi ${link.firstName}. HR sent you a link to reset your password. Once you save, your old password stops working.`
+            : isIntern && link.department && link.startDateIso
+              ? `HR set up your internship: ${link.department}, starting ${formatShortDate(link.startDateIso)}. Choose a password to finish your account.`
+              : "Your HR account is ready. Choose a password to finish setting it up."}
         </p>
       </div>
 
@@ -199,7 +206,7 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
       ) : null}
 
       <Button type="submit" size="lg" className="w-full" aria-busy={sending}>
-        {sending ? "Saving…" : isIntern ? "Save and continue" : "Save password and sign in"}
+        {sending ? "Saving…" : isReset ? "Save new password" : isIntern ? "Save and continue" : "Save password and sign in"}
       </Button>
 
       <p className="text-xs leading-[18px] text-muted-foreground">This link works once and expires {link.expiresLabel}.</p>
