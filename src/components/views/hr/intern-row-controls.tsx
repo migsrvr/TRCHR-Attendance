@@ -11,10 +11,13 @@ export function ResendLinkButton({ internId, mock }: { internId: string; mock: b
   const [api] = useState(() => (mock ? createMockAccountsApi() : createHttpAccountsApi()));
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
 
+  const [failure, setFailure] = useState("");
+
   async function resend() {
     if (state === "sending") return;
     setState("sending");
     const result = await api.resendSetupLink(internId);
+    if (!result.ok) setFailure(result.message);
     setState(result.ok ? "sent" : "failed");
   }
 
@@ -32,7 +35,7 @@ export function ResendLinkButton({ internId, mock }: { internId: string; mock: b
       </button>
       {state === "failed" ? (
         <span role="alert" className="ml-1 text-attn">
-          Couldn&apos;t send.
+          {failure}
         </span>
       ) : null}
     </>

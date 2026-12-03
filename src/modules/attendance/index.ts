@@ -1658,6 +1658,18 @@ export async function askForCorrection(input: {
   }
 
   const dateIso = dateToIso(session.attendanceDate);
+  // Send first, so a request is never recorded as asked when no email went out.
+  try {
+    await sendCorrectionRequestedEmail({
+      to: session.internship.intern.email,
+      firstName: session.internship.intern.name.split(/\s+/)[0] || session.internship.intern.name,
+      dateIso,
+      correctionUrl: buildAppUrl(`/corrections/new?date=${encodeURIComponent(dateIso)}`),
+    });
+  } catch {
+    throw new AppError(502, "MAIL_DELIVERY_FAILED", "The email could not be sent.", true);
+  }
+
   await prisma.$transaction(async (tx) => {
     await tx.attendanceSession.update({
       where: { id: session.id },
@@ -1675,13 +1687,6 @@ export async function askForCorrection(input: {
       correlationId: input.correlationId,
     });
   });
-
-  await sendCorrectionRequestedEmail({
-    to: session.internship.intern.email,
-    firstName: session.internship.intern.name.split(/\s+/)[0] || session.internship.intern.name,
-    dateIso,
-    correctionUrl: buildAppUrl(`/corrections/new?date=${encodeURIComponent(dateIso)}`),
-  }).catch(() => undefined);
 
   return { notified: true };
 }

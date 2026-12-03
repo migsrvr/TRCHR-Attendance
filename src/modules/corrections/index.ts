@@ -378,6 +378,10 @@ export async function addCorrectionComment(input: {
         throw new AppError(403, "FORBIDDEN", "You can only comment on your own correction requests.", false);
       }
 
+      if (input.actor.role === "INTERN" && req.internship.status !== "ACTIVE") {
+        throw new AppError(403, "NO_ACTIVE_INTERNSHIP", "Your internship is complete, so replies are closed.", false);
+      }
+
       await tx.$queryRaw`SELECT id FROM "internship" WHERE id = ${req.internshipId}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "correction_request" WHERE id = ${req.id}::uuid FOR UPDATE`;
 

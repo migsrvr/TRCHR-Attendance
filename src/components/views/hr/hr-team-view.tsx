@@ -80,7 +80,14 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
     setEmail("");
     setRequestId(newId());
     setNoticeError(null);
-    setNotice(`Invited ${result.value.name}. A setup link is on its way to ${result.value.email}.`);
+    if (result.value.emailSent === false) {
+      setNotice(null);
+      setNoticeError(
+        `${result.value.name} was added, but the email couldn't be sent. Check the mail settings, then use Resend link.`,
+      );
+    } else {
+      setNotice(`Invited ${result.value.name}. A setup link is on its way to ${result.value.email}.`);
+    }
     inviteRef.current?.close();
   }
 
@@ -97,7 +104,7 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
     setUsers((current) =>
       current.map((item) => (item.id === user.id ? { ...item, setupLinkSentIso: todayIso } : item)),
     );
-    setNotice(`Sent a fresh setup link to ${user.email}.`);
+    setNotice(`Sent a ${user.status === "ACTIVE" ? "password reset" : "fresh setup"} link to ${user.email}.`);
   }
 
   async function revokeSessions(user: HrUserRowVM) {
@@ -212,15 +219,15 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
                     </td>
                     <td className={cn(TD, "pr-5 text-right")}>
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        {pending ? (
+                        {!disabled ? (
                           <Button
-                            variant="outline"
+                            variant={pending ? "outline" : "ghost"}
                             size="sm"
                             onClick={() => resendLink(user)}
                             aria-busy={busyId === user.id}
                           >
                             <Mail aria-hidden="true" />
-                            Resend link
+                            {pending ? "Resend link" : "Send password reset link"}
                           </Button>
                         ) : null}
                         {!disabled && !user.isCurrentUser ? (

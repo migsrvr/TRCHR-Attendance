@@ -23,7 +23,7 @@ export function AccountActions({
 }) {
   const [api] = useState(() => (mock ? createMockAccountsApi() : createHttpAccountsApi()));
   const [status, setStatus] = useState(initialStatus);
-  const [busy, setBusy] = useState<"signout" | "toggle" | null>(null);
+  const [busy, setBusy] = useState<"signout" | "toggle" | "link" | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const confirmRef = useRef<HTMLDialogElement>(null);
   const disabled = status === "DISABLED";
@@ -40,6 +40,18 @@ export function AccountActions({
     );
   }
 
+  async function sendLink() {
+    if (busy) return;
+    setBusy("link");
+    const result = await api.resendSetupLink(internId);
+    setBusy(null);
+    setMessage(
+      result.ok
+        ? { tone: "ok", text: "Link emailed. It works once and expires in 3 days." }
+        : { tone: "error", text: result.message },
+    );
+  }
+
   async function toggle() {
     if (busy) return;
     setBusy("toggle");
@@ -48,7 +60,12 @@ export function AccountActions({
     confirmRef.current?.close();
     if (result.ok) {
       setStatus(result.value.status);
-      setMessage({ tone: "ok", text: result.value.status === "DISABLED" ? "Account disabled." : "Account turned back on." });
+      const done = {
+        DISABLED: "Account disabled.",
+        ACTIVE: "Account turned back on.",
+        PENDING: "Account turned back on. They still need a setup link to choose a password.",
+      };
+      setMessage({ tone: "ok", text: done[result.value.status as keyof typeof done] });
     } else {
       setMessage({ tone: "error", text: result.message });
     }
@@ -67,6 +84,11 @@ export function AccountActions({
         <Button variant="outline" size="sm" onClick={signOut} disabled={disabled} aria-busy={busy === "signout"}>
           {busy === "signout" ? "Signing out…" : "Sign out all devices"}
         </Button>
+        {disabled ? null : (
+          <Button variant="outline" size="sm" onClick={sendLink} aria-busy={busy === "link"}>
+            {busy === "link" ? "Sending…" : status === "PENDING" ? "Resend setup link" : "Send password reset link"}
+          </Button>
+        )}
         {disabled ? (
           <Button variant="outline" size="sm" onClick={toggle} aria-busy={busy === "toggle"}>
             {busy === "toggle" ? "Turning on…" : "Enable account"}

@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PasswordField } from "@/components/ui/password-field";
 import { createHttpAuthApi, createMockAuthApi } from "@/lib/auth/client-api";
+import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 import { formatShortDate } from "@/lib/ui/format";
 import { checkPassword, MIN_PASSWORD_LENGTH } from "@/lib/ui/password";
 import type { SetupLinkVM } from "@/lib/ui/view-models";
@@ -41,6 +42,7 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
   // Set by a blocked submit; the message then follows the live checklist.
   const [rulesShown, setRulesShown] = useState(false);
   const [expired, setExpired] = useState(link === null);
+  const [agreed, setAgreed] = useState(false);
 
   if (expired || !link) return <ExpiredLink />;
 
@@ -62,9 +64,18 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
       document.getElementById(firstUnmet)?.focus();
       return;
     }
+    if (isIntern && !agreed) {
+      setError("Tick the box to confirm you've read how your data is handled.");
+      document.getElementById("setpw-privacy")?.focus();
+      return;
+    }
     setError(null);
     setSending(true);
-    const result = await api.setPassword({ token, newPassword: password });
+    const result = await api.setPassword({
+      token,
+      newPassword: password,
+      ...(isIntern ? { privacyNoticeVersion: PRIVACY_NOTICE_VERSION } : {}),
+    });
     if (result.ok) {
       window.location.assign(isIntern ? "/welcome/camera" : "/hr");
       return;
@@ -72,6 +83,7 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
     setSending(false);
     if (result.reason === "expired") setExpired(true);
     else if (result.reason === "weak") setError("Choose a longer password.");
+    else if (result.reason === "privacy") setError("The privacy notice changed. Reload this page, then try again.");
     else setError("Couldn't save. Check your connection and try again.");
   }
 
@@ -157,6 +169,25 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
           </li>
         ))}
       </ul>
+
+      {isIntern ? (
+        <label className="flex items-start gap-2.5 text-[13px] leading-[19px]">
+          <input
+            id="setpw-privacy"
+            type="checkbox"
+            checked={agreed}
+            onChange={(event) => setAgreed(event.target.checked)}
+            className="mt-0.5 size-4 shrink-0"
+          />
+          <span>
+            I&apos;ve read{" "}
+            <a href="/privacy" target="_blank" rel="noopener" className="font-semibold text-primary underline">
+              how my data is handled
+            </a>
+            , including the selfie and location saved with each scan.
+          </span>
+        </label>
+      ) : null}
 
       {isIntern ? (
         <p className="text-xs leading-[18px] text-muted-foreground">

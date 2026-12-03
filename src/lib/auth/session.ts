@@ -134,12 +134,25 @@ const loadCachedInternByUserId = cache(async (userId: string) => {
   });
 });
 
-export async function loadActiveInternActor(actor: AuthenticatedActor): Promise<ActiveInternActor> {
+const loadCachedCompletedInternByUserId = cache(async (userId: string) => {
+  return prisma.internship.findFirst({
+    where: { internUserId: userId, status: "COMPLETED" },
+    include: {
+      department: { select: { name: true } },
+      office: { select: { name: true, timezone: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+});
+
+async function loadInternActor(actor: AuthenticatedActor, allowCompleted: boolean): Promise<ActiveInternActor> {
   if (actor.role !== "INTERN") {
     throw new AppError(403, "FORBIDDEN", "Only intern accounts can perform this action.", false);
   }
 
-  const internship = await loadCachedInternByUserId(actor.userId);
+  const internship =
+    (await loadCachedInternByUserId(actor.userId)) ??
+    (allowCompleted ? await loadCachedCompletedInternByUserId(actor.userId) : null);
 
   if (!internship) {
     throw new AppError(403, "NO_ACTIVE_INTERNSHIP", "No active internship assignment found for this account.", false);
@@ -162,6 +175,16 @@ export async function loadActiveInternActor(actor: AuthenticatedActor): Promise<
       attendanceVersion: internship.attendanceVersion,
     },
   };
+}
+
+/** For scanning and every other write: the internship must be running. */
+export async function loadActiveInternActor(actor: AuthenticatedActor): Promise<ActiveInternActor> {
+  return loadInternActor(actor, false);
+}
+
+/** For viewing records: a completed internship stays readable. */
+export async function loadReadableInternActor(actor: AuthenticatedActor): Promise<ActiveInternActor> {
+  return loadInternActor(actor, true);
 }
 
 export async function requireApiIntern(request: Request): Promise<ActiveInternActor> {
@@ -193,7 +216,7 @@ export async function requirePageIntern(currentPath = "/dashboard"): Promise<Act
     redirect("/hr");
   }
   try {
-    return await loadActiveInternActor(actor);
+    return await loadReadableInternActor(actor);
   } catch {
     redirect("/sign-in");
   }

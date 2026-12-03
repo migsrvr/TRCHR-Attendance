@@ -109,7 +109,10 @@ export function ScanSelfieView({
               Take a quick selfie to save {actionLabel}
             </h1>
             <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
-              {checkpointName} · Take your selfie at the entrance, then your location is checked. HR can see this photo.
+              {checkpointName} · Take your selfie at the entrance, then your location is checked. HR can see this photo.{" "}
+            <a href="/privacy" target="_blank" rel="noopener" className="underline">
+              How your data is handled
+            </a>
             </p>
           </div>
           {wallPoster ? (

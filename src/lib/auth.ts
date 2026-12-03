@@ -43,6 +43,12 @@ export const auth = betterAuth({
     minPasswordLength: 10,
     maxPasswordLength: 128,
   },
+  // Only HR may change names and emails, through the accounts module.
+  disabledPaths: ["/update-user"],
+  // Everyone at the office shares one IP address, so allow more than the default 3 per 10 s.
+  rateLimit: {
+    customRules: { "/sign-in/email": { window: 60, max: 30 } },
+  },
   session: {
     expiresIn: 60 * 60 * 24 * 14, // 14 days when remembered
     updateAge: 60 * 60 * 24,

@@ -126,13 +126,17 @@ export async function sendSetupLinkEmail(
     readonly to: string;
     readonly firstName: string;
     readonly role: "INTERN" | "HR";
+    /** "reset" when the account already has a password. */
+    readonly purpose?: "setup" | "reset";
     readonly setupUrl: string;
     readonly expiresLabel: string;
   },
   options: SendMailOptions = {},
 ): Promise<SendMailResult> {
   const roleCopy =
-    input.role === "INTERN"
+    input.purpose === "reset"
+      ? "HR sent you a link to choose a new Top Realty Attendance password."
+      : input.role === "INTERN"
       ? "HR has set up your Top Realty intern attendance account."
       : "Your Top Realty HR attendance account is ready.";
 
@@ -156,6 +160,24 @@ export async function sendSetupLinkEmail(
     },
     options,
   );
+}
+
+export async function sendAccountChangedEmail(
+  input: { readonly to: string; readonly firstName: string; readonly name: string; readonly email: string },
+  options: SendMailOptions = {},
+): Promise<SendMailResult> {
+  const text = [
+    `Hi ${input.firstName},`,
+    "",
+    "HR updated your Top Realty Attendance account details:",
+    "",
+    `Name: ${input.name}`,
+    `Sign-in email: ${input.email}`,
+    "",
+    "If this looks wrong, contact HR.",
+  ].join("\n");
+
+  return sendMail({ to: input.to, subject: "Your attendance account details changed", text }, options);
 }
 
 export async function sendCorrectionRequestedEmail(
