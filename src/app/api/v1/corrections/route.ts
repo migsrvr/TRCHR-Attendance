@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { requireApiIntern } from "@/lib/auth/session";
+import { processReviewJobSoon } from "@/lib/http/background";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { assertRateLimit, correctionRateLimiter } from "@/lib/http/rate-limit";
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
       clientRequestId: body.clientRequestId,
       correlationId,
     });
+    processReviewJobSoon();
     return jsonResponse(created, 201, { "X-Correlation-Id": correlationId });
   } catch (error) {
     return errorResponse(error, correlationId);

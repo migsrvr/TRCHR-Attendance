@@ -247,6 +247,9 @@ export async function createCorrection(input: CreateCorrectionInput): Promise<Cr
       if (input.sessionId && !session) {
         throw new AppError(404, "SESSION_NOT_FOUND", "Referenced session does not exist.", false);
       }
+      if (session && (session.status === "VOID" || dateToIso(session.attendanceDate) !== input.attendanceDate)) {
+        throw new AppError(422, "SESSION_MISMATCH", "That record does not belong to this day.", false);
+      }
 
       // Validate proposed times against same-local-date interval rules
       const proposedTimeInUtc = input.proposedTimeIn
@@ -255,6 +258,10 @@ export async function createCorrection(input: CreateCorrectionInput): Promise<Cr
       const proposedTimeOutUtc = input.proposedTimeOut
         ? officeLocalToUtc(input.attendanceDate, input.proposedTimeOut, timeZone)
         : null;
+
+      if ([proposedTimeInUtc, proposedTimeOutUtc].some((time) => time && time.getTime() > Date.now())) {
+        throw new AppError(422, "TIME_IN_FUTURE", "Proposed times cannot be in the future.", false);
+      }
 
       if (!session) {
         if (!proposedTimeInUtc || !proposedTimeOutUtc) {
@@ -573,6 +580,10 @@ export async function decideCorrection(input: DecideCorrectionInput): Promise<De
         if (input.decision === "APPROVE") {
           const timeZone = session?.timezoneSnapshot ?? internship.office.timezone;
           const dateIso = dateToIso(req.attendanceDate);
+          // Requests filed before this was checked at submission can still be pending.
+          if (session && (session.status === "VOID" || dateToIso(session.attendanceDate) !== dateIso)) {
+            throw new AppError(409, "SESSION_MISMATCH", "The linked record does not belong to this day.", false);
+          }
           const nextIn = req.proposedTimeInUtc ?? session?.effectiveTimeInUtc ?? null;
           const nextOut = req.proposedTimeOutUtc ?? session?.effectiveTimeOutUtc ?? null;
 
@@ -583,14 +594,17 @@ export async function decideCorrection(input: DecideCorrectionInput): Promise<De
             throw new AppError(422, "INTERVAL_INVALID", "Approved times must stay on the same office local date.", false);
           }
 
-          // Verify no overlap with other non-VOID bounded sessions for this internship
+          // No other record may overlap: finished ones, or one still open on the same day.
           const overlapping = await tx.attendanceSession.findFirst({
             where: {
               internshipId: internship.id,
               status: { not: "VOID" },
               ...(session ? { id: { not: session.id } } : {}),
               effectiveTimeInUtc: { lt: nextOut },
-              effectiveTimeOutUtc: { gt: nextIn },
+              OR: [
+                { effectiveTimeOutUtc: { gt: nextIn } },
+                { effectiveTimeOutUtc: null, attendanceDate: req.attendanceDate },
+              ],
             },
           });
           if (overlapping) {

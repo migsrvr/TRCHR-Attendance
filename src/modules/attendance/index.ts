@@ -1130,7 +1130,17 @@ export async function getInternHistoryData(
     if (!corrByDate.has(iso)) corrByDate.set(iso, c);
   }
 
-  const allDateKeys = Array.from(new Set([...byDate.keys(), ...corrByDate.keys()])).sort((a, b) =>
+  // Past workdays with no record are listed too, so a correction can be filed for them.
+  const startIso = dateToIso(actor.internship.startDate);
+  const endIso = actor.internship.endDate ? dateToIso(actor.internship.endDate) : null;
+  const unrecorded: string[] = [];
+  for (let date = new Date(`${fromIso}T00:00:00Z`); date.getUTCMonth() === month - 1; date.setUTCDate(date.getUTCDate() + 1)) {
+    const iso = dateToIso(date);
+    if (iso < startIso || iso >= todayIso || (endIso && iso > endIso)) continue;
+    if (workdaysBetween(iso, iso) > 0) unrecorded.push(iso);
+  }
+
+  const allDateKeys = Array.from(new Set([...byDate.keys(), ...corrByDate.keys(), ...unrecorded])).sort((a, b) =>
     b.localeCompare(a),
   );
 
