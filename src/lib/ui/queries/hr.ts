@@ -5,7 +5,7 @@
  */
 
 import { isMockModeEnabled, requirePageHr } from "@/lib/auth/session";
-import { prisma } from "@/lib/db";
+import { getCachedOfficeMetadata } from "@/lib/db/cache";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysBetween } from "@/lib/ui/dtr";
 import { ATTENDANCE_DAYS, ATTENDANCE_PERIOD_LABEL, canAskForCorrection, SESSION_EXTRAS } from "@/lib/ui/fixtures/attendance";
@@ -85,6 +85,7 @@ import {
 } from "@/modules/corrections";
 import {
   getOfficeSetup as liveGetOfficeSetup,
+  issueAllActiveCheckpointTokens as liveIssueAllActiveCheckpointTokens,
   issueCheckpointToken as liveIssueCheckpointToken,
   listPolicyVersions as liveListPolicyVersions,
 } from "@/modules/offices";
@@ -112,7 +113,7 @@ export async function getHrShell(): Promise<HrShellVM> {
   const actor = (await requirePageHr("/hr"))!;
   const [reviewCount, office] = await Promise.all([
     countWaitingOnHr(),
-    prisma.office.findFirst({ select: { name: true, timezone: true }, orderBy: { createdAt: "asc" } }),
+    getCachedOfficeMetadata(),
   ]);
   return {
     identity: {
@@ -598,4 +599,21 @@ export async function getCheckpointPrint(id: string): Promise<{ checkpoint: Chec
   const checkpoint = CHECKPOINTS.find((candidate) => candidate.id === id);
   if (!checkpoint || (checkpoint.status.type === "checkpoint" && checkpoint.status.value === "REVOKED")) return null;
   return { checkpoint, token: DEV_PRINT_TOKENS[checkpoint.action], officeName: OFFICE.name };
+}
+
+export async function getAllActiveCheckpointPrints(): Promise<{
+  officeName: string;
+  items: { checkpoint: CheckpointVM; token: string }[];
+}> {
+  if (!shouldUseFixtures()) {
+    const live = await liveIssueAllActiveCheckpointTokens();
+    return { officeName: live.officeName, items: [...live.items] };
+  }
+  const active = CHECKPOINTS.filter(
+    (checkpoint) => !(checkpoint.status.type === "checkpoint" && checkpoint.status.value === "REVOKED"),
+  );
+  return {
+    officeName: OFFICE.name,
+    items: active.map((checkpoint) => ({ checkpoint, token: DEV_PRINT_TOKENS[checkpoint.action] })),
+  };
 }
