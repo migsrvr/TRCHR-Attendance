@@ -12,7 +12,8 @@ const tx = {
 const prisma = {
   $transaction: vi.fn(async (work: (client: typeof tx) => unknown) => work(tx)),
   user: { findUnique: vi.fn() },
-  verification: { findFirst: vi.fn() },
+  office: { findFirst: vi.fn() },
+  verification: { findFirst: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
 };
 const sendSetupLinkEmail = vi.fn();
 const sendAccountChangedEmail = vi.fn();
@@ -23,9 +24,15 @@ vi.mock("@/lib/mail", () => ({ sendSetupLinkEmail, sendAccountChangedEmail }));
 vi.mock("@/modules/audit", () => ({ recordAuditEvent }));
 vi.mock("better-auth/crypto", () => ({ hashPassword: async () => "hashed" }));
 
-const { inviteHrUser, redeemSetupToken, resendSetupLink, setUserDisabled, updateIntern } = await import(
-  "@/modules/accounts"
-);
+const {
+  getSetupLinkByToken,
+  inviteHrUser,
+  redeemSetupToken,
+  resendHrSetupLink,
+  resendSetupLink,
+  setUserDisabled,
+  updateIntern,
+} = await import("@/modules/accounts");
 const { PRIVACY_NOTICE_VERSION } = await import("@/lib/privacy");
 
 const intern = { id: "u1", role: "INTERN", status: "PENDING", name: "Rina Cruz", email: "rina@school.edu.ph" };
@@ -38,7 +45,17 @@ beforeEach(() => {
   tx.session.deleteMany.mockResolvedValue({ count: 1 });
   tx.verification.deleteMany.mockResolvedValue({ count: 1 });
   tx.account.findFirst.mockResolvedValue(null);
+  prisma.verification.create.mockResolvedValue({ id: "v-new" });
+  prisma.verification.deleteMany.mockResolvedValue({ count: 1 });
 });
+
+/** Every verification.deleteMany filter, inside or outside a transaction. */
+const linkDeletes = () =>
+  [...tx.verification.deleteMany.mock.calls, ...prisma.verification.deleteMany.mock.calls].map(
+    ([arg]) => (arg as { where: Record<string, unknown> }).where,
+  );
+/** Deletes that end the setup links the person already holds. */
+const revokesOldLinks = () => linkDeletes().filter((where) => where.identifier === "setup:u1");
 
 describe("setting a password", () => {
   const redeem = (privacyNoticeVersion?: string) =>
@@ -63,6 +80,34 @@ describe("setting a password", () => {
   it("does not ask HR for the intern notice", async () => {
     prisma.user.findUnique.mockResolvedValue({ ...intern, role: "HR" });
     await expect(redeem()).resolves.toMatchObject({ role: "HR" });
+  });
+
+  it("ends any other link the person still holds once the password is set", async () => {
+    await redeem(PRIVACY_NOTICE_VERSION);
+    expect(tx.verification.deleteMany).toHaveBeenCalledWith({ where: { id: "v1" } });
+    expect(revokesOldLinks()).toEqual([{ identifier: "setup:u1" }]);
+  });
+});
+
+describe("opening a password link", () => {
+  const open = () => getSetupLinkByToken("a-long-enough-raw-token");
+
+  beforeEach(() => {
+    prisma.verification.findFirst.mockResolvedValue({
+      id: "v1",
+      identifier: "setup:u1",
+      expiresAt: new Date("2026-10-25T10:00:00Z"),
+    });
+  });
+
+  it("marks a first-time link for a pending account as setup", async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...intern, internships: [] });
+    await expect(open()).resolves.toMatchObject({ purpose: "setup", firstName: "Rina" });
+  });
+
+  it("marks a link for an account that is already active as a reset", async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...intern, status: "ACTIVE", internships: [] });
+    await expect(open()).resolves.toMatchObject({ purpose: "reset" });
   });
 });
 
@@ -91,6 +136,55 @@ describe("email delivery", () => {
     expect(audited()[0]?.action).toBe("account.password_reset");
     expect(sendSetupLinkEmail).toHaveBeenCalledWith(expect.objectContaining({ purpose: "reset" }));
   });
+});
+
+describe("a new link replaces the old one only after it is sent", () => {
+  const hrUser = { ...intern, role: "HR", status: "ACTIVE", name: "Mara Lim", email: "mara@example.com" };
+  const cases = [
+    {
+      name: "intern",
+      arrange: () => prisma.user.findUnique.mockResolvedValue({ ...intern, status: "ACTIVE", internships: [] }),
+      resend: () => resendSetupLink({ actorId: "a", internUserId: "u1", correlationId: "c" }),
+    },
+    {
+      name: "HR user",
+      arrange: () => {
+        prisma.user.findUnique.mockResolvedValue(hrUser);
+        tx.user.findUnique.mockResolvedValue(hrUser);
+        prisma.office.findFirst.mockResolvedValue({ timezone: "Asia/Manila" });
+        tx.office.findFirst.mockResolvedValue({ timezone: "Asia/Manila" });
+      },
+      resend: () => resendHrSetupLink({ actorId: "a", targetUserId: "u1", correlationId: "c" }),
+    },
+  ];
+
+  for (const { name, arrange, resend } of cases) {
+    describe(`for an ${name}`, () => {
+      beforeEach(arrange);
+
+      it("keeps the previous link working when the email fails, and drops the unsent one", async () => {
+        sendSetupLinkEmail.mockRejectedValue(new Error("smtp down"));
+        await expect(resend()).rejects.toMatchObject({ status: 502, code: "MAIL_DELIVERY_FAILED" });
+        expect(revokesOldLinks()).toEqual([]);
+        expect(linkDeletes()).toContainEqual({ id: "v-new" });
+        // Nothing records a link that never went out.
+        expect(audited()).toEqual([]);
+        expect(tx.user.update).not.toHaveBeenCalled();
+      });
+
+      it("ends the older links only after the new one is sent", async () => {
+        await resend();
+        expect(revokesOldLinks()).toEqual([{ identifier: "setup:u1", id: { not: "v-new" } }]);
+        const sentAt = sendSetupLinkEmail.mock.invocationCallOrder[0]!;
+        const revokedAt = tx.verification.deleteMany.mock.invocationCallOrder[0]!;
+        expect(revokedAt).toBeGreaterThan(sentAt);
+        expect(audited()[0]?.action).toBe("account.password_reset");
+        expect(tx.user.update).toHaveBeenCalledWith(
+          expect.objectContaining({ data: { setupLinkSentAtUtc: expect.any(Date) } }),
+        );
+      });
+    });
+  }
 });
 
 describe("re-enabling an account", () => {

@@ -6,7 +6,7 @@ import { AccountActions } from "@/components/views/hr/account-actions";
 import { SetPasswordForm } from "@/components/views/auth/set-password-form";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 
-const link = { email: "rina@school.edu.ph", firstName: "Rina", expiresLabel: "Oct 25" };
+const link = { email: "rina@school.edu.ph", firstName: "Rina", expiresLabel: "Oct 25", purpose: "setup" as const };
 
 describe("privacy notice", () => {
   it("lists what is collected and its version", () => {

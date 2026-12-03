@@ -15,9 +15,12 @@ describe("checkPassword", () => {
     });
   });
 
-  it("uses Better Auth's default minimum of 8", () => {
-    expect(MIN_PASSWORD_LENGTH).toBe(8);
+  it("requires at least 10 characters, the same minimum the server enforces", () => {
+    expect(MIN_PASSWORD_LENGTH).toBe(10);
     expect(checkPassword({ password: "short", repeat: "short", email }).minLength).toBe(false);
+    expect(checkPassword({ password: "leasing20", repeat: "leasing20", email }).minLength).toBe(false);
+    expect(checkPassword({ password: "leasing20", repeat: "leasing20", email }).allMet).toBe(false);
+    expect(checkPassword({ password: "leasing202", repeat: "leasing202", email }).minLength).toBe(true);
   });
 
   it("rejects the email address or its name part, in any case", () => {

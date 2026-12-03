@@ -10,6 +10,7 @@ export const SETUP_LINKS: Record<string, SetupLinkVM> = {
     email: "rina.mendoza@school.edu.ph",
     firstName: "Rina",
     role: "INTERN",
+    purpose: "setup",
     department: "Leasing",
     startDateIso: "2026-10-26",
     expiresLabel: "Oct 25 at 6:00 PM",
@@ -18,6 +19,14 @@ export const SETUP_LINKS: Record<string, SetupLinkVM> = {
     email: "[company email]",
     firstName: "[HR NAME]",
     role: "HR",
+    purpose: "setup",
+    expiresLabel: "Oct 25 at 6:00 PM",
+  },
+  "demo-hr-reset": {
+    email: "[company email]",
+    firstName: "[HR NAME]",
+    role: "HR",
+    purpose: "reset",
     expiresLabel: "Oct 25 at 6:00 PM",
   },
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ function safeNext(next?: string): string | undefined {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : undefined;
 }
 
-export function SignInForm({ mock, next }: { mock: boolean; next?: string }) {
+export function SignInForm({ mock, next, passwordSaved }: { mock: boolean; next?: string; passwordSaved?: boolean }) {
   const [api] = useState(() => (mock ? createMockAuthApi() : createHttpAuthApi()));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -62,6 +62,16 @@ export function SignInForm({ mock, next }: { mock: boolean; next?: string }) {
         </h1>
         <p className="mt-1 text-sm leading-[21px] text-muted-foreground">Use the email HR set up for your account.</p>
       </div>
+
+      {passwordSaved && !error ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-btn border border-settled/35 bg-card px-3.5 py-3 text-[13px] leading-[19px]"
+        >
+          <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-settled" />
+          <p>Password saved. Sign in with your new password.</p>
+        </div>
+      ) : null}
 
       {error ? (
         <div

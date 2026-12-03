@@ -29,6 +29,13 @@ describe("SignInForm", () => {
     expect(html).toContain("Sign in");
     expect(html).not.toMatch(/sign up|create account/i);
     expect(html).toContain("new setup link");
+    expect(html).not.toContain("Password saved");
+  });
+
+  it("confirms a saved password when set-password could not sign the person in", () => {
+    const saved = renderToStaticMarkup(<SignInForm mock passwordSaved />);
+    expect(saved).toContain("Password saved. Sign in with your new password.");
+    expect(saved).toContain('role="status"');
   });
 });
 
@@ -37,6 +44,7 @@ describe("SetPasswordForm", () => {
     const link = await getSetupLink("demo-intern");
     const html = renderToStaticMarkup(<SetPasswordForm link={link} token="demo-intern" mock />);
     expect(html).toContain("Welcome, Rina");
+    expect(html).toContain("HR set up your internship: Leasing");
     expect(html).toContain('value="rina.mendoza@school.edu.ph"');
     expect(html).toContain("readOnly");
     expect(html).toContain('autoComplete="new-password"');
@@ -48,6 +56,29 @@ describe("SetPasswordForm", () => {
     const link = await getSetupLink("demo-hr");
     const html = renderToStaticMarkup(<SetPasswordForm link={link} token="demo-hr" mock />);
     expect(html).toContain("Save password and sign in");
+    expect(html).toContain("Your HR account is ready.");
+    expect(html).not.toMatch(/reset/i);
+  });
+
+  it("asks an active intern for a new password, not a first-time setup", async () => {
+    const link = { ...(await getSetupLink("demo-intern"))!, purpose: "reset" as const };
+    const html = renderToStaticMarkup(<SetPasswordForm link={link} token="demo-intern" mock />);
+    expect(html).toContain("Choose a new password");
+    expect(html).toContain("HR sent you a link to reset your password");
+    expect(html).toContain("Save new password");
+    expect(html).not.toContain("Welcome,");
+    expect(html).not.toContain("HR set up your internship");
+    // The server still asks interns to accept the privacy notice on every link.
+    expect(html).toContain('id="setpw-privacy"');
+  });
+
+  it("asks active HR for a new password, not a first-time setup", async () => {
+    const link = { ...(await getSetupLink("demo-hr"))!, purpose: "reset" as const };
+    const html = renderToStaticMarkup(<SetPasswordForm link={link} token="demo-hr" mock />);
+    expect(html).toContain("Choose a new password");
+    expect(html).toContain("Save new password");
+    expect(html).not.toContain("Your HR account is ready");
+    expect(html).not.toContain('id="setpw-privacy"');
   });
 
   it("explains an expired or broken link", async () => {
@@ -55,6 +86,8 @@ describe("SetPasswordForm", () => {
     const html = renderToStaticMarkup(<SetPasswordForm link={null} token="expired" mock />);
     expect(html).toContain("This link has expired");
     expect(html).toContain("Ask HR");
+    // The same screen serves first-time setup links and password reset links.
+    expect(html).not.toContain("Setup links");
   });
 });
 

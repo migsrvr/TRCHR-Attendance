@@ -1,10 +1,10 @@
 /**
  * Password rules shown as a live checklist on the set-password screen.
- * Lengths match Better Auth's defaults (minPasswordLength 8, max 128);
- * change them together with src/lib/auth.ts if HR wants stricter rules.
+ * The single source for password lengths: src/lib/auth.ts (Better Auth) and
+ * POST /api/v1/auth/setup-password import them, so screen and server always agree.
  */
 
-export const MIN_PASSWORD_LENGTH = 8;
+export const MIN_PASSWORD_LENGTH = 10;
 export const MAX_PASSWORD_LENGTH = 128;
 
 export interface PasswordCheck {
