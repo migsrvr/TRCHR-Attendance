@@ -28,6 +28,7 @@ These secrets do **not** come from any external provider — they are generated 
 | `QR_SIGNING_KEYS_JSON` | HS256 keyring mapping key ID (`kid`, e.g. `"k1"`) to signing secret for printed office QR posters | Valid JSON object; every secret must be ≥ 16 chars (32+ recommended). To rotate signing keys without breaking current posters immediately, add `"k2"` and set `QR_ACTIVE_KID="k2"`, then remove `"k1"` after rotating posters. |
 | `QR_ACTIVE_KID` | Active key ID from `QR_SIGNING_KEYS_JSON` used when signing new/rotated QR posters | Must match a key in `QR_SIGNING_KEYS_JSON` (default `"k1"`) |
 | `QR_ISSUER` / `QR_AUDIENCE` | Claims embedded in printed QR JWTs | Keep `"trchr:office"` and `"trchr:attendance"` |
+| `CRON_SECRET` | Protects `/api/v1/cron/worker` (daily cleanup, photo deletion, waiting advisory readings) | At least 16 random characters |
 | `BOOTSTRAP_HR_PASSWORD` | Password created for the first HR admin account during `prisma/seed.ts` | At least 10 characters; you can change it before seeding or change it after signing in |
 
 To regenerate fresh keys anytime:
@@ -42,6 +43,10 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 ### A. PostgreSQL 16+ Database (`DATABASE_URL`, `TEST_DATABASE_URL`) — **Required for Live Mode**
 The database must run **PostgreSQL 16+** and allow `CREATE EXTENSION IF NOT EXISTS "btree_gist";` (used by `prisma/migrations/0001_init_constraints/migration.sql` to prevent overlapping attendance sessions).
 
+`DIRECT_URL` is also required: Prisma uses it for migrations. Locally it can equal `DATABASE_URL`; on Neon use the direct (non `-pooler`) URL for it and the pooled URL for `DATABASE_URL`.
+
+`TEST_DATABASE_URL` must be a **throwaway** database. The integration tests leave rows behind and run the photo purge across the whole database. See "Database tests" below.
+
 Where to get one:
 1. **Neon (Free tier, fast setup):** <https://neon.tech> → Create Project (Postgres 16+) → Copy the **Connection String** (use the pooled/direct URL with `?sslmode=require`).
 2. **Supabase (Free tier):** <https://supabase.com> → New Project → **Settings → Database → Connection string (URI)** (port `5432` direct connection is best for `prisma migrate deploy`).
@@ -54,8 +59,8 @@ Where to get one:
 
 ---
 
-### B. Python Stdlib SMTP Email (`SMTP_*`) — **Optional in Localhost Dev**
-This project sends invite/setup links and HR correction requests using `scripts/send_mail.py` (built-in Python 3 `smtplib`). **No third-party email SDK is required.**
+### B. SMTP Email (`SMTP_*`): optional on localhost, required in production
+Invite links, password resets and HR correction requests are sent over SMTP by `src/lib/mail` (`nodemailer`). In production, a missing `SMTP_HOST` is an error and HR is told the email was not sent.
 
 - **For localhost testing without an email server:** Leave `SMTP_HOST=""`. Emails automatically print in your `npm run dev` terminal (including the full `/set-password?token=...` link so you can copy and test onboarding directly).
 - **For real email delivery (QA / Production):**
@@ -71,8 +76,8 @@ This project sends invite/setup links and HR correction requests using `scripts/
 
 ---
 
-### C. TypeSafe Jev API (`TYPESAFE_JEV_API_KEY`) — **Optional**
-Used only by the background worker (`src/worker/index.ts`) to provide advisory classification and completeness scores on intern correction requests. Jev **never** approves, rejects, or modifies attendance records.
+### C. TypeSafe Jev API (`TYPESAFE_JEV_API_KEY`): optional
+Gives HR an advisory reading of a correction request. It runs right after the request is sent, with `npm run worker` or the daily cron as backup. Jev **never** approves, rejects, or changes attendance records.
 
 - **Localhost / QA without a Jev key:** Leave `TYPESAFE_JEV_API_KEY=""` and `JEV_MODE="auto"` (or `"stub"`). The worker automatically uses its deterministic local stub evaluator (`jev-1.13.0-stub`) with zero external API calls.
 - **Live Jev API:** Obtain an API key from your TypeSafe account (<https://api.typesafe.ai>) and set `TYPESAFE_JEV_API_KEY="your-key"` with `JEV_MODE="auto"`.
@@ -88,7 +93,27 @@ Used **only once** by `prisma/seed.ts` (later editable in the HR UI at `/hr/setu
 
 ---
 
-## 4. Quick Localhost Startup Checklist (Once `DATABASE_URL` Is Set)
+## 4. Other settings
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_ORIGIN` | Site URL used in emailed links; keep it equal to `BETTER_AUTH_URL` |
+| `PHOTO_RETENTION_DAYS` | Days to keep scan photos (default `90`). An invalid value deletes nothing and logs a warning |
+| `USE_MOCK_APIS` | `1` shows sample data in development. Ignored in production |
+
+## 5. Database tests
+
+Use a new PowerShell window so these values cannot reach your normal database later:
+
+```powershell
+$env:DATABASE_URL = "postgresql://...throwaway..."
+$env:DIRECT_URL = $env:DATABASE_URL
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+npm run prisma:deploy
+npm run test:integration
+```
+
+## 6. Quick Localhost Startup Checklist (Once `DATABASE_URL` Is Set)
 
 ```powershell
 # 1. Apply PostgreSQL migrations (schema + btree_gist constraints)

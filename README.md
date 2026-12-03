@@ -9,7 +9,7 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 ### Intern Mobile Web App (`/scan`, `/dashboard`, `/history`, `/corrections`)
 - **In-App QR Scanner + Dual-Frame Photo Verification:**
   - Scans signed `trchr1.` HS256 office QR posters (non-URL payload so native iOS/Android cameras and Google Lens cannot open them outside the app).
-  - Automatically captures a rear-camera frame of the wall QR poster on decode, verifies a fresh GPS fix against the office geofence, and prompts a 1-tap watermarked front-camera selfie before saving.
+  - Captures a rear-camera frame of the wall poster, asks for a watermarked front-camera selfie, then checks a fresh GPS fix against the office geofence. No selfie means nothing is saved.
   - Idempotent scan submission (`ScanReceipt`) with lost-response receipt recovery (`unconfirmed` state never double-submits).
 - **Attendance Dashboard & History:** Live session timeline, credited vs. required internship hours, workday pace, and monthly breakdown.
 - **Correction Requests:** Immutable correction proposals with clarification replies and atomic supersession (`?replace=`).
@@ -19,7 +19,8 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 - **Correction Reviews & Advisory Jev Worker:** Version-fenced HR decisions (`APPROVE`, `REJECT`, `NEEDS_INFO`) with immutable `AttendanceRevision` tracking and optional advisory readings from TypeSafe Jev (or local deterministic stub).
 - **Monthly Printable QR Checkpoints:** 30-day default expiry, 7-day expiring-soon callouts, single or bulk rotation (**Rotate all**), permanent revocation, single & multi-page **Print all active posters** (`/hr/setup/qr/print-all`), and SVG download.
 - **Policy Versioning & DTR Reports:** Draft/publish attendance policies (schedule window, break deduction, daily cap, rounding) powered by a single canonical calculation engine (`src/domain/calculation/engine.ts`), plus `REPEATABLE READ` DTR previews and RFC 4180 CSV exports.
-- **Account & HR Team Management:** Provision interns and HR users with single-use hashed password-setup links, session revocation, account disable/reactivate, and audit trail CSV export.
+- **Account & HR Team Management:** Provision interns and HR users with single-use hashed password-setup links, password reset links, name and email correction, session revocation, account disable/reactivate, and audit trail CSV export.
+- **Privacy:** public `/privacy` notice accepted at intern setup; scan photos are deleted after `PHOTO_RETENTION_DAYS` (default 90).
 
 ---
 
@@ -86,6 +87,8 @@ Open:
 | `npm run lint` | Run ESLint (`next lint`) |
 | `npm test` | Run all Vitest unit & SSR component tests |
 | `npm run test:e2e` | Run Playwright Chromium E2E tests (auth, mobile intern, desktop HR) |
+| `npm run test:integration` | Database tests (needs a throwaway `TEST_DATABASE_URL`) |
+| `npm run prisma:deploy` | Apply migrations to the configured database |
 | `npm run worker` | Run the persistent Jev & retention cleanup worker |
 
 ---
