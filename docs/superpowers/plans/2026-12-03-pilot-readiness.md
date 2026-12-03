@@ -8,7 +8,7 @@ Branch `pilot-readiness` off `production`. One commit per slice. For every behav
 - [x] Slice 2: scanning
 - [x] Slice 3: accounts, sign-in, privacy
 - [x] Slice 4: corrections
-- [ ] Slice 5: offices and page guards
+- [x] Slice 5: offices and page guards
 - [ ] Slice 6: reports and audit log
 - [ ] Slice 7: missing tests
 - [ ] Slice 8: docs

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 
 import { HrShell } from "@/components/shell/hr-shell";
 import { ReviewDetailView } from "@/components/views/hr/review-detail-view";
-import { isMockModeEnabled } from "@/lib/auth/session";
+import { isMockModeEnabled, requirePageHr } from "@/lib/auth/session";
 import { formatShortDate } from "@/lib/ui/format";
 import { getHrShell, getReviewDetail } from "@/lib/ui/queries/hr";
 
@@ -11,6 +11,8 @@ type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  // Metadata runs on its own, so it needs its own guard before reading records.
+  await requirePageHr("/hr/reviews");
   const detail = await getReviewDetail((await params).id);
   return { title: detail ? `${detail.internName} · ${formatShortDate(detail.dateIso)} · Top Realty HR` : "Review · Top Realty HR" };
 }

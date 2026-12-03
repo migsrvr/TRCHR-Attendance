@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { QrPrint } from "@/components/views/hr/qr-print";
+import { requirePageHr } from "@/lib/auth/session";
 import { formatLongDate } from "@/lib/ui/format";
 import { getCheckpointPrint } from "@/lib/ui/queries/hr";
 
@@ -14,6 +15,8 @@ export const metadata: Metadata = {
 
 /** One printable poster per checkpoint code, posted at the entrance for the month. */
 export default async function QrPrintPage({ params }: { params: Params }) {
+  // Layouts render in parallel with pages, so the page guards its own data.
+  await requirePageHr("/hr/setup");
   const data = await getCheckpointPrint((await params).id);
   if (!data) notFound();
   const { checkpoint } = data;
@@ -36,7 +39,13 @@ export default async function QrPrintPage({ params }: { params: Params }) {
           {word} · {checkpoint.name}
         </p>
       </div>
-      <QrPrint token={data.token} label={`${word} at ${checkpoint.name}`} fileName={fileName} />
+      {data.token ? (
+        <QrPrint token={data.token} label={`${word} at ${checkpoint.name}`} fileName={fileName} />
+      ) : (
+        <p role="alert" className="rounded-btn bg-attn-bg px-4 py-3 text-sm font-semibold text-attn">
+          This code has expired. Rotate first, then print the new poster.
+        </p>
+      )}
       <p className="max-w-sm text-base leading-6">
         Scan with the attendance app on your phone {checkpoint.action === "IN" ? "when you arrive" : "when you leave"}. Only{" "}
         {data.officeName} interns inside the office area can use this code.

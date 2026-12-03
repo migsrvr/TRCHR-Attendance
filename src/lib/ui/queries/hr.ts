@@ -592,7 +592,9 @@ export async function getAuditLog(filters: {
   };
 }
 
-export async function getCheckpointPrint(id: string): Promise<{ checkpoint: CheckpointVM; token: string; officeName: string } | null> {
+export async function getCheckpointPrint(
+  id: string,
+): Promise<{ checkpoint: CheckpointVM; token: string | null; officeName: string } | null> {
   if (!shouldUseFixtures()) {
     return liveIssueCheckpointToken(id);
   }
@@ -603,7 +605,7 @@ export async function getCheckpointPrint(id: string): Promise<{ checkpoint: Chec
 
 export async function getAllActiveCheckpointPrints(): Promise<{
   officeName: string;
-  items: { checkpoint: CheckpointVM; token: string }[];
+  items: { checkpoint: CheckpointVM; token: string | null }[];
 }> {
   if (!shouldUseFixtures()) {
     const live = await liveIssueAllActiveCheckpointTokens();
