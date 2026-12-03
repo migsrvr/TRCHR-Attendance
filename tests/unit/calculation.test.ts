@@ -88,6 +88,17 @@ describe("calculation engine", () => {
     expect(result.creditedMinutes).toBe(480);
   });
 
+  it("counts a Time in and out within the same second as nothing", () => {
+    const timeInUtc = manila("09:00");
+    const result = calculateDailyCredit(
+      [{ timeInUtc, timeOutUtc: new Date(timeInUtc.getTime() + 400) }],
+      BASE_POLICY,
+      { attendanceDate: "2026-10-19", timeZone: "Asia/Manila" },
+    );
+
+    expect(result.creditedMinutes).toBe(0);
+  });
+
   it("clamps negative durations to zero", () => {
     const result = calculateDailyCredit(
       [{ timeInUtc: manila("09:00"), timeOutUtc: manila("09:30") }],

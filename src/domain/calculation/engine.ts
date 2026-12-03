@@ -208,7 +208,7 @@ export function calculateDailyCredit(
 
     const startSec = inParts.secondsFromMidnight;
     const endSec = outParts.secondsFromMidnight;
-    if (endSec <= startSec) {
+    if (endSec < startSec) {
       throw new Error("Local interval end must be after start");
     }
 
