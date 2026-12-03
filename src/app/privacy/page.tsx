@@ -58,7 +58,7 @@ export default function PrivacyPage() {
       <section>
         <h2 className={H2}>How long it is kept</h2>
         <p className="mt-2">
-          {`Scan photos are deleted after ${photoDays} days. Attendance records, including scan locations and the audit history, are kept as the record of your internship hours.`}
+          {`Scan photos are deleted after ${photoDays} days. Private backup copies of the database, including photos, are kept for about 4 more weeks. Attendance records, including scan locations and the audit history, are kept as the record of your internship hours.`}
         </p>
       </section>
 

@@ -53,7 +53,8 @@ test.describe("Intern mobile flows", () => {
     await context.grantPermissions(["geolocation", "camera"]);
     await context.setGeolocation({ latitude: 14.5547, longitude: 121.0244, accuracy: 10 });
 
-    await page.goto("/scan?camera=off");
+    // Opening the panel before React has taken over the page reports a hydration mismatch.
+    await page.goto("/scan?camera=off", { waitUntil: "networkidle" });
     await page.getByText(/Developer tools/).click();
     await page.getByRole("button", { name: "IN code" }).click();
     await page.getByTestId("confirm-selfie-btn").click();

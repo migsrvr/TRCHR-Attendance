@@ -11,7 +11,7 @@
 | Check | Result |
 | --- | --- |
 | `npm run typecheck`, `npm run lint` | No errors or warnings |
-| `npm test` | 448 passed; 11 database tests skipped without `TEST_DATABASE_URL` |
+| `npm test` | 455 passed; 11 database tests skipped without `TEST_DATABASE_URL` |
 | `npm run test:integration` | 11 passed against a temporary local PostgreSQL 17 (**not** against Neon) |
 | `npm run test:e2e` | 10 passed (Chromium, fixture data, camera off) |
 | `npm run build` | Succeeds |
@@ -31,12 +31,12 @@ Not verified: a real phone, real email delivery, a Vercel deployment, Neon with 
 ## 3. Needed before the pilot
 
 - [ ] Company approval of the privacy wording and a named contact ([src/app/privacy/page.tsx](../src/app/privacy/page.tsx) is a draft). Change `PRIVACY_NOTICE_VERSION` in [src/lib/privacy.ts](../src/lib/privacy.ts) if the meaning changes.
-- [ ] HR's real policy values, office pin and photo retention period.
-- [ ] A Vercel plan that allows company use (Hobby is for non-commercial use).
+- [ ] HR's real policy values and office pin, and company agreement to keeping scan photos 60 days.
+- [ ] A free SMTP mailbox for the app. (Decided: stay on free tiers; the accepted terms risk and limits are in [vercel-deployment.md](./vercel-deployment.md).)
 - [ ] The deployment steps in [vercel-deployment.md](./vercel-deployment.md).
 - [ ] A phone trial at the office entrance ([mobile-testing.md](./mobile-testing.md)), especially iPhone camera switching.
-- [ ] A backup and restore rehearsal.
-- [ ] Review the `npm audit` findings (section 5).
+- [ ] A real backup and restore rehearsal with `scripts/backup-db.ps1` (not yet run against a real `pg_dump`).
+- [ ] Accept or schedule the remaining `npm audit` findings (section 5).
 
 ## 4. Known limits
 
@@ -51,10 +51,11 @@ Not verified: a real phone, real email delivery, a Vercel deployment, Neon with 
 - No restricted database roles, monitoring, load test, or labelled Jev evaluation.
 - Setup links last 72 hours; QR posters last 30 days and must be reprinted monthly.
 
-## 5. Dependency warnings (`npm audit --omit=dev`, 2026-12-03)
+## 5. Dependency warnings (`npm audit`, 2026-12-03)
 
-13 advisories (2 critical, 7 high, 4 moderate). Nothing has been upgraded yet.
+`npm audit fix` was applied (Next.js 15.5.28 to 15.5.29 among others). 13 advisories remain (2 critical, 7 high, 4 moderate):
 
-- The critical ones are in the Vitest test tooling (fix needs Vitest 5, a major upgrade).
-- `next`, `prisma` and their sub-packages have fixes marked as non-breaking (`npm audit fix`); rerun every check afterwards.
-- `zod` 3 has a high advisory about very large inputs; the fix is Zod 4, a major upgrade.
+- Vitest and its packages, including both critical ones: test tooling. The fix is Vitest 5, a major upgrade.
+- `postcss` bundled inside `next`: the fix is Next.js 16, a major upgrade.
+- `deepmerge-ts` and `effect`, inside the Prisma command-line tool: npm marks them fixable, but `npm audit fix` did not change them.
+- `zod` 3, about very large inputs: the fix is Zod 4, a major upgrade.

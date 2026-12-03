@@ -11,7 +11,7 @@ const link = { email: "rina@school.edu.ph", firstName: "Rina", expiresLabel: "Oc
 describe("privacy notice", () => {
   it("lists what is collected and its version", () => {
     const html = renderToStaticMarkup(<PrivacyPage />);
-    for (const text of ["selfie", "wall code", "location", "device", "IP address", "90 days", PRIVACY_NOTICE_VERSION]) {
+    for (const text of ["selfie", "wall code", "location", "device", "IP address", "90 days", "backup copies", PRIVACY_NOTICE_VERSION]) {
       expect(html).toContain(text);
     }
   });

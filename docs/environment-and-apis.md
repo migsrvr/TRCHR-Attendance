@@ -98,7 +98,8 @@ Used **only once** by `prisma/seed.ts` (later editable in the HR UI at `/hr/setu
 | Variable | Purpose |
 | --- | --- |
 | `APP_ORIGIN` | Site URL used in emailed links; keep it equal to `BETTER_AUTH_URL` |
-| `PHOTO_RETENTION_DAYS` | Days to keep scan photos (default `90`). An invalid value deletes nothing and logs a warning |
+| `PHOTO_RETENTION_DAYS` | Days to keep scan photos (default `90`; use `60` on the free database). An invalid value deletes nothing and logs a warning |
+| `BACKUP_DATABASE_URL` | Direct database URL, set only in the window that runs `scripts/backup-db.ps1` |
 | `USE_MOCK_APIS` | `1` shows sample data in development. Ignored in production |
 
 ## 5. Database tests

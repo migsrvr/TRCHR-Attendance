@@ -20,7 +20,7 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 - **Monthly Printable QR Checkpoints:** 30-day default expiry, 7-day expiring-soon callouts, single or bulk rotation (**Rotate all**), permanent revocation, single & multi-page **Print all active posters** (`/hr/setup/qr/print-all`), and SVG download.
 - **Policy Versioning & DTR Reports:** Draft/publish attendance policies (schedule window, break deduction, daily cap, rounding) powered by a single canonical calculation engine (`src/domain/calculation/engine.ts`), plus `REPEATABLE READ` DTR previews and RFC 4180 CSV exports.
 - **Account & HR Team Management:** Provision interns and HR users with single-use hashed password-setup links, password reset links, name and email correction, session revocation, account disable/reactivate, and audit trail CSV export.
-- **Privacy:** public `/privacy` notice accepted at intern setup; scan photos are deleted after `PHOTO_RETENTION_DAYS` (default 90).
+- **Privacy:** public `/privacy` notice accepted at intern setup; scan photos are deleted after `PHOTO_RETENTION_DAYS` (default 90; 60 on the free pilot).
 
 ---
 
@@ -89,6 +89,7 @@ Open:
 | `npm run test:e2e` | Run Playwright Chromium E2E tests (auth, mobile intern, desktop HR) |
 | `npm run test:integration` | Database tests (needs a throwaway `TEST_DATABASE_URL`) |
 | `npm run prisma:deploy` | Apply migrations to the configured database |
+| `scripts/backup-db.ps1` | Back up the database to a file ([how](./docs/vercel-deployment.md#8-backups)) |
 | `npm run worker` | Run the persistent Jev & retention cleanup worker |
 
 ---

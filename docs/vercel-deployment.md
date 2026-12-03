@@ -19,12 +19,36 @@ flowchart LR
 
 Scan photos are stored in the database. The daily cron (`/api/v1/cron/worker`) deletes photos older than `PHOTO_RETENTION_DAYS`, cleans up expired records and processes any waiting advisory readings. Without `CRON_SECRET` none of that runs.
 
-## 2. Decide first
+## 2. Free-tier setup
 
-- **Plan:** Vercel Hobby is for non-commercial use only. Use Pro, or get Vercel Support's written OK.
+The pilot uses Vercel Hobby, Neon Free, a free SMTP mailbox and the built-in Jev stub.
+
+**Accepted risk:** [Vercel's Terms](https://vercel.com/legal/terms), Section 4, limit Hobby to personal or non-commercial use and allow Vercel to shut projects down without notice. If the site is removed or paused, interns record time in Google Forms until it is back.
+
+Limits as checked on 2026-12-03 (confirm them again before go-live):
+
+| Service | Limit | What it means here |
+| --- | --- | --- |
+| Neon Free | 1 GB storage | At 60 days of photos, about 800 MB in the worst case |
+| Neon Free | 5 GB transfer a month, then the database is suspended | Backups count against this |
+| Neon Free | 100 compute-hours a month | Enough if nothing keeps the database awake |
+| Neon Free | 6-hour rewind | Take your own backups (section 8) |
+| Vercel Hobby | 100 GB transfer, 4 CPU-hours, 1M function calls | Enough for 20 interns; going over can pause use for up to 30 days |
+| Vercel Hobby | Runtime logs kept 1 hour | Look at errors the same hour they happen |
+| Vercel Hobby | A private repository deploys only from the account owner's commits | See step 1 in section 5 |
+
+The photo sizes are estimates; no real phone photo has been measured.
+
+Rules to stay within the limits:
+
+- Do not run `npm run worker` or an uptime pinger against production. Both keep the database awake.
+- Check Neon storage and transfer once a month.
+- Without a Jev key, advisory readings come from a simple stub (the model name ends in `-stub`), not an AI. Tell HR.
+
+Other settings:
+
 - **Cron:** [vercel.json](../vercel.json) runs once a day, region `cle1` (next to Neon `us-east-2`).
 - **Data location:** database and functions are in the US. The privacy notice says so; the company should approve that.
-- **Database size:** photos grow the database. Watch the Neon storage limit during the pilot.
 
 ## 3. Services needed
 
@@ -55,7 +79,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` | Yes | e.g. port `587` with `starttls`, or `465` with `ssl` |
 | `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Yes | Mailbox credentials and sender |
 | `CRON_SECRET` | Yes | New random string |
-| `PHOTO_RETENTION_DAYS` | No | Default `90`. Use HR's agreed period. An invalid value deletes nothing |
+| `PHOTO_RETENTION_DAYS` | Yes | `60` on the free database. Without it the default is `90`. An invalid value deletes nothing |
 | `TYPESAFE_JEV_API_KEY`, `JEV_MODE` | No | Leave the key blank, or set `JEV_MODE=stub` |
 
 `USE_MOCK_APIS` has no effect in production. `BOOTSTRAP_*` is only read by the seed script and does not belong in Vercel.
@@ -64,7 +88,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ## 5. Deploy steps
 
-1. Merge the finished branch into the branch Vercel deploys from.
+1. In this repository, set git `user.name` and `user.email` to the GitHub account that owns the repository, then merge the finished branch into the branch Vercel deploys from. Sign in to Vercel with that same GitHub account.
 2. Create the Vercel project: framework Next.js, install `npm ci`, build `npm run build`.
 3. Add the variables from section 4.
 4. From a laptop, with `DATABASE_URL` and `DIRECT_URL` set to the **production** database in that shell only:
@@ -100,5 +124,31 @@ Run migrations yourself rather than in the Vercel build, so a build can never ch
 - [ ] A correction request gets an advisory reading and can be approved.
 - [ ] A password reset link works.
 - [ ] The cron run succeeds in the Vercel logs.
-- [ ] Restore a database backup into a separate branch at least once.
+- [ ] Take one backup and restore it (section 8).
 - [ ] Keep the current Google Forms process running in parallel until the records agree.
+
+## 8. Backups
+
+The free database can only rewind 6 hours. Back up weekly from a company PC that has the PostgreSQL command-line tools installed (same major version as the Neon database, or newer).
+
+```powershell
+$env:BACKUP_DATABASE_URL = "<Neon direct URL, not the -pooler one>"
+powershell -ExecutionPolicy Bypass -File scriptsackup-db.ps1
+```
+
+Files go to `TRCHR-backups` in your user folder, and the newest 4 are kept. Close the window afterwards so the URL does not linger.
+
+- The files contain intern photos and personal data. Keep them off shared and synced folders.
+- If the database passes 400 MB (Neon dashboard), back up every two weeks and add `-Keep 2`. This saves transfer and keeps copies to about 4 weeks, as the privacy notice says.
+- Old copies are removed only when the script runs. Delete the folder when the pilot ends.
+
+**Restore rehearsal.** Use an empty database in a second, throwaway Neon project, so the production storage limit is not used up. `pg_restore` asks for the password:
+
+```powershell
+$env:PGSSLMODE = "require"
+pg_restore --no-owner --no-privileges -h <host> -U <user> -d <empty database> <backup file>
+```
+
+Compare the number of interns and attendance records with production, then delete the throwaway project.
+
+**Status:** the script is tested against a stand-in for `pg_dump`. A real backup and restore has not been run yet.
