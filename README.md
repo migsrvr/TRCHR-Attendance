@@ -88,6 +88,7 @@ Open:
 | `npm test` | Run all Vitest unit & SSR component tests |
 | `npm run test:e2e` | Run Playwright Chromium E2E tests (auth, mobile intern, desktop HR) |
 | `npm run test:integration` | Database tests (needs a throwaway `TEST_DATABASE_URL`) |
+| `npm run test:e2e:real` | Real-mode browser tests: production build, real sign-in and email, throwaway `E2E_REAL_DATABASE_URL` ([how](./docs/qa-automation.md)) |
 | `npm run prisma:deploy` | Apply migrations to the configured database |
 | `scripts/backup-db.ps1` | Back up the database to a file ([how](./docs/vercel-deployment.md#8-backups)) |
 | `npm run worker` | Run the persistent Jev & retention cleanup worker |
@@ -109,3 +110,4 @@ Open:
 - [docs/environment-and-apis.md](./docs/environment-and-apis.md) — `.env` vs `.env.local`, self-generated keys, and external service setup
 - [docs/project-status.md](./docs/project-status.md) — Audited checklist of implemented features, verification baseline, and deferred items
 - [docs/mobile-testing.md](./docs/mobile-testing.md) — Physical iOS Safari & Android Chrome testing guide
+- [docs/qa-automation.md](./docs/qa-automation.md) — What runs on every pull request and nightly, how to read failures, and how to turn each layer off

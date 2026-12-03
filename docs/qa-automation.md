@@ -1,0 +1,126 @@
+# Automated QA
+
+Four layers check every change before it can reach the live site. None of them
+touches the live site or its database: each run makes its own throwaway
+PostgreSQL database and a test email inbox inside GitHub Actions.
+
+| Layer | Workflow | Runs when | Needs |
+| --- | --- | --- | --- |
+| 1. Automatic checks | `.github/workflows/ci.yml` | every pull request, every push to `main` | nothing |
+| 2. Real-mode browser tests | `.github/workflows/ci.yml` (job `e2e-real`) | same | nothing |
+| 3. Claude reviews the pull request | `.github/workflows/claude-review.yml` | pull requests opened from this repository (not forks) | Claude secret |
+| 4. Claude explores the app (experimental) | `.github/workflows/claude-qa.yml` | nightly at 03:00 Manila, and on demand | Claude secret |
+
+## What each layer does
+
+**1. Automatic checks** (parallel jobs, Node 24):
+
+- `checks`: `npm run typecheck`, `npm run lint`, `npx vitest run`.
+- `database`: PostgreSQL 17, `npm run prisma:deploy`, `npm run test:integration`.
+- `e2e-sample`: the Playwright suite in `tests/e2e` against sample data (`USE_MOCK_APIS=1`).
+- `build`: `npm run build` with a dummy database address.
+
+**2. Real-mode browser tests** (`tests/e2e-real`, `playwright.real.config.ts`):
+the production build (`next build` + `next start`) with real sign-in, a migrated
+and seeded throwaway database, email sent through the normal SMTP path to a
+test inbox, and Chromium's fake camera and a fixed location at the office pin.
+Secrets are generated for each run. The tests cover:
+
+- signed-out visitors are sent to sign-in, and HR APIs refuse them;
+- HR invites an intern; the email arrives; a 9-character password is refused
+  on screen and by the server; 10 characters saves and signs in;
+- HR sends a reset link; the page uses reset wording; only the new password works;
+- Time in and Time out through the real scan route, reading the poster from
+  the HR print page with the app's own QR decoder, and a real selfie frame;
+- an intern files a correction, HR approves it, and the DTR shows 7h 00m;
+- one test marked `fixme` records a known app bug (see below).
+
+Run it locally against any empty local database:
+
+```bash
+E2E_REAL_DATABASE_URL="postgresql://postgres@127.0.0.1:5432/trchr_e2e?schema=public" npm run test:e2e:real
+```
+
+The global setup refuses a database that is not on this machine. It builds the
+app first (set `E2E_REAL_SKIP_BUILD=1` to reuse the last build) and serves it on
+port 3200; the test inbox uses ports 2525 (SMTP) and 2526 (HTTP). To click
+around the same setup yourself, run `npm run qa:serve` with the same variable;
+HR signs in as `hr.e2e@example.test` / `E2e-only-hr-password`, and emails are
+at `http://127.0.0.1:2526/messages`.
+
+**3. Claude review**: Claude reads the diff with the instructions in
+`.github/claude/review.md` and posts one comment: bugs, security, data loss,
+screen/server mismatches. It can only read code and comment (no edits, no
+pushes). Fork pull requests and draft pull requests are skipped, and there is
+no `@claude` trigger, so nobody outside the repository can spend the credit.
+
+**4. Claude QA (experimental)**: the same real-mode setup, seeded by running
+layer 2, then Claude drives a phone-sized browser through the Playwright MCP
+server for up to 80 turns, following `.github/claude/qa-charter.md`. It writes
+`qa-output/findings.json` and `summary.md` (artifact `claude-qa-findings`, kept
+30 days). A second job runs `scripts/qa/file-qa-issues.ts`, which opens at most
+5 issues per night labelled `qa-bot`, skipping any finding already filed (open
+or closed). Anthropic does not document Playwright MCP inside Actions, so
+treat this layer as a trial: if it cannot drive the browser, turn it off, or
+change the prompt to have Claude read the latest test results and propose new
+Playwright tests instead.
+
+## Reading a failure
+
+- Open the failed run on the pull request's **Checks** tab; the job name says
+  which layer failed.
+- `e2e-sample` and `e2e-real` upload an artifact on failure
+  (`e2e-sample-results`, `e2e-real-results`). Download it and open a trace with
+  `npx playwright show-trace <path>/trace.zip`, or open
+  `playwright-report/e2e-real/index.html`. Real-mode failures also attach the
+  phone's last screen, its console, and any failed API response; the app's own
+  log is `test-results/e2e-real-logs/app-server.log`.
+- A real-mode failure means a real user flow broke. Real-mode tests do not
+  retry, so a failure is worth reading, not re-running.
+- A `test.fixme` test is a known bug that is not fixed yet; remove the `fixme`
+  line once it is fixed.
+
+## Known bug recorded by a test
+
+`tests/e2e-real/attendance.spec.ts`, "a poster already in view when the camera
+opens is read" (`fixme`): if the QR code is decoded on the camera's very first
+frame, before the scan screen marks the camera as ready, the scan state ignores
+the code (`decoded` is only handled in `ready`, `src/lib/ui/scan-state.ts`),
+the decoder stops the camera, and the scanner stays on a black preview until
+the page is reopened. On a phone this happens when it is already pointed at the
+poster as the scan screen opens.
+
+## Costs
+
+- GitHub Actions minutes are free for public repositories.
+- Layer 3 uses Claude credit on every push to a pull request (one review,
+  at most 30 turns).
+- Layer 4 uses more each night (at most 80 turns). Scheduled runs pause after
+  60 days without repository activity.
+- Still manual: real phones (camera, GPS, iPhone Safari), real email providers.
+  See `docs/mobile-testing.md`.
+
+## Turning a layer off
+
+Any workflow: GitHub **Actions** tab, pick the workflow, **...** > **Disable
+workflow**. Or:
+
+- Layer 1 or 2: delete or comment out the job in `ci.yml`.
+- Layer 3: delete `claude-review.yml`, or remove the Claude secret (the job then
+  skips with a notice).
+- Layer 4: delete `claude-qa.yml`, or remove the `schedule:` lines to keep only
+  the manual **Run workflow** button.
+
+## What the owner needs to add
+
+1. A Claude credential as a repository secret (**Settings > Secrets and
+   variables > Actions > New repository secret**), never pasted anywhere else:
+   run `claude setup-token` and save it as `CLAUDE_CODE_OAUTH_TOKEN`, or save
+   an API key as `ANTHROPIC_API_KEY`. Without it, layers 3 and 4 skip.
+2. Optional, after this is merged: **Settings > Branches**, add a rule for
+   `main` that requires the CI checks (`Typecheck, lint, unit tests`,
+   `PostgreSQL integration tests`, `Browser tests (sample data)`,
+   `Browser tests (real mode)`, `Production build`) to pass, so a failing pull
+   request cannot be merged and deployed.
+3. To try layers 3 and 4 once the secret is in: open or update a pull request
+   (layer 3), and use **Actions > Claude QA (nightly) > Run workflow** (layer 4).
