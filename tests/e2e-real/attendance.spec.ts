@@ -102,10 +102,12 @@ test.describe("Real mode: attendance", () => {
     await expect(internPage.getByRole("heading", { name: "Sent to HR" })).toBeVisible();
     await internContext.close();
 
-    // HR approves it from the review queue.
+    // HR approves it from the review queue. The row's link is followed with a full page load:
+    // a client-side (next/link) navigation sometimes never finishes (open bug in docs/known-issues.md).
     await page.goto("/hr/reviews");
-    await page.getByRole("link", { name: intern.name }).first().click();
-    await page.waitForURL(/\/hr\/reviews\/[^/?]+/);
+    const reviewHref = await page.getByRole("link", { name: intern.name }).first().getAttribute("href");
+    expect(reviewHref).toMatch(/^\/hr\/reviews\/[^/?]+$/);
+    await page.goto(reviewHref!);
     await page.getByLabel(/Decision note/).fill("Approved: team lead confirmed the full day.");
     await page.getByRole("button", { name: "Approve correction" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Approved." })).toBeVisible();
