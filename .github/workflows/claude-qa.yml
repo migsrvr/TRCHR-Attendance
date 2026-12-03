@@ -1,0 +1,154 @@
+# Layer 4 of docs/qa-automation.md (experimental): every night, and on demand,
+# Claude explores a throwaway real-mode copy of the app through the Playwright
+# MCP server, writes a findings report (artifact), and a script opens one
+# `qa-bot` issue per new finding. Skips quietly until a Claude credential is added.
+name: Claude QA (nightly)
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 03:00 in Manila
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: claude-qa
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "24"
+  NEXT_TELEMETRY_DISABLED: "1"
+  PLAYWRIGHT_MCP_VERSION: "0.0.86"
+
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: trchr_qa
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      HAS_CLAUDE_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+      E2E_REAL_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/trchr_qa?schema=public
+    outputs:
+      explored: ${{ steps.explore.outcome }}
+    steps:
+      - name: Note the missing credential
+        if: env.HAS_CLAUDE_CREDENTIAL != 'true'
+        run: echo "::notice::Claude QA is off. Add the CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY) repository secret to turn it on."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        run: npm ci
+      - if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        run: npx playwright install --with-deps chromium
+
+      # Builds the app and leaves sample interns, scans and an approved
+      # correction in the database. Its pass or fail is reported by CI, not here.
+      - name: Seed sample data with the real-mode suite
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        continue-on-error: true
+        run: npm run test:e2e:real
+
+      - name: Start the app and test inbox
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        env:
+          E2E_REAL_SKIP_BUILD: "1"
+        run: |
+          nohup npm run qa:serve > qa-serve.log 2>&1 &
+          for i in $(seq 1 90); do
+            curl -sf http://127.0.0.1:3200/api/v1/health/ready > /dev/null && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:3200/api/v1/health/ready || (cat qa-serve.log; exit 1)
+
+      - name: Configure Playwright MCP
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        # Uses the Chromium that `playwright install` fetched above; only the
+        # app and the test inbox may be opened.
+        run: |
+          mkdir -p qa-output
+          node -e '
+            const { chromium } = require("@playwright/test");
+            const args = [
+              "-y", `@playwright/mcp@${process.env.PLAYWRIGHT_MCP_VERSION}`,
+              "--headless", "--isolated",
+              "--executable-path", chromium.executablePath(),
+              "--viewport-size", "412x915",
+              "--output-dir", "qa-output/screens",
+              "--allowed-origins", "http://127.0.0.1:3200;http://127.0.0.1:2526",
+            ];
+            const config = { mcpServers: { playwright: { command: "npx", args } } };
+            require("fs").writeFileSync(`${process.env.RUNNER_TEMP}/mcp.json`, JSON.stringify(config, null, 2));
+          '
+
+      - name: Explore
+        id: explore
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Read-only job token: this job cannot change the repository or issues.
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Follow the charter in .github/claude/qa-charter.md.
+            The HR password for this throwaway copy is E2e-only-hr-password.
+            Use the Playwright MCP browser tools to test. Write your report to
+            qa-output/findings.json and qa-output/summary.md before you run out of turns.
+          claude_args: |
+            --mcp-config ${{ runner.temp }}/mcp.json
+            --max-turns 80
+            --allowedTools "mcp__playwright,Write(qa-output/**),Edit(qa-output/**)"
+            --disallowedTools "Bash(git push:*)"
+
+      - name: Upload findings
+        if: always() && env.HAS_CLAUDE_CREDENTIAL == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-qa-findings
+          path: |
+            qa-output/
+            qa-serve.log
+          if-no-files-found: warn
+          retention-days: 30
+
+  file-issues:
+    needs: explore
+    if: needs.explore.outputs.explored == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/qa
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: claude-qa-findings
+          path: qa-artifact
+      - name: Open issues for new findings
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/qa/file-qa-issues.ts qa-artifact/qa-output/findings.json

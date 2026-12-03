@@ -2,7 +2,7 @@
 
 **Project:** Top Realty Intern Attendance System (`TRCHR`)
 **Last checked:** 2026-12-03, branch `pilot-readiness`
-**State:** code ready for a pilot of up to 20 interns, once the items in section 3 are done. Not yet deployed.
+**State:** deployed 2026-12-03 to https://trchr-attendance.vercel.app (Vercel Hobby, Neon Free), first HR account created. Not yet used by real interns; the items in section 3 are still open. Bugs and fixes: [known-issues.md](./known-issues.md).
 
 ---
 

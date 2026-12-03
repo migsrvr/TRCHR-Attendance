@@ -1,0 +1,62 @@
+# Known issues, fixes and lessons
+
+Read this before changing code. When you find or fix a bug, update this file in the same pull request.
+
+Last updated: 2026-12-03.
+
+## Open bugs
+
+| Bug | Where | Impact | Notes |
+| --- | --- | --- | --- |
+| Some QR posters cannot be read from a still image | `@zxing/browser` decoding; tokens signed in `src/lib/qr/signer.ts` | A printed poster may fail for every intern | In a synthetic test, about 20–30% of freshly signed tokens were unreadable when the frame never changes. Real phones (moving image) are probably better; not measured. Workaround: scan each printed poster with a phone and reprint any that fail (each print signs a new token). Fix ideas: shorter token, the native `BarcodeDetector` where available, or another decoder. |
+| A code read on the camera's first frame is lost | `src/lib/ui/scan-state.ts` handles `decoded` only once the camera is ready | Preview stays black if the phone already points at the poster when the scan screen opens | Test kept as `test.fixme` in `tests/e2e-real/attendance.spec.ts`. |
+| Invites record "link sent" even when the email fails | `createIntern` / `inviteHrUser` in `src/modules/accounts/index.ts` | HR sees a link as sent that nobody received | Resends and reset links are already fixed (see `sendReplacementSetupLink`). Re-adding a pending intern also deletes the old link before sending. |
+| A completed reset is audited as "completed password setup" | `redeemSetupToken` | Audit wording only | |
+| Sign-in page says "Ask HR for a new setup link" | `src/components/views/auth/sign-in-form.tsx` | Wording only | |
+| Timelines always assume 08:00–19:00 | `src/lib/db/cache.ts` reads `scheduleRules.workStart/workEnd`, which policies do not store (they store `windows`) | Display only; credited hours are correct | |
+| No holiday calendar | | A holiday on a policy workday shows as "No scans" and counts as a workday | Out of scope for the pilot. |
+
+## Known limits (by design or deferred)
+
+- The server cannot prove a selfie is live or real. HR reviewing photos is the real check.
+- HR cannot edit attendance directly; changes go through intern correction requests.
+- Rate limits are in memory, so each Vercel instance counts separately.
+- Runs on free tiers (Vercel Hobby, Neon Free). Limits and the accepted terms risk are in `docs/vercel-deployment.md`.
+- `npm audit` advisories remain in Vitest (test only), `postcss` inside Next.js 15 and Zod 3; fixes need major upgrades.
+- No DTR PDF, dark theme, notifications or multi-office screens.
+
+## Fixed
+
+### PR #5: automated QA (`qa-automation`)
+- Added checks on every PR, real-mode browser tests, Claude PR review and nightly Claude QA. See `docs/qa-automation.md`.
+- Real-mode scan test was flaky because some posters are unreadable (open bug above); the test fixture now picks a readable poster. App code unchanged.
+
+### PR #4: password links
+- Reset links showed first-time "Welcome" wording. `getSetupLinkByToken` now returns `purpose: "reset" | "setup"` (reset when the user is ACTIVE).
+- A failed email killed the person's previous link. Resend and reset now send first and only then retire older links (`sendReplacementSetupLink`); a failed send removes the unsent token and records nothing.
+- If automatic sign-in failed after saving a password, the person landed signed out (or got a 500 after the password was saved). The route now returns `signedIn: false` and redirects to `/sign-in?notice=password-saved`.
+
+### PR #3: password length mismatch
+- The screen accepted 8 characters, the server required 10, and the refusal showed as "Couldn't save. Check your connection". 10 is now the single minimum in `src/lib/ui/password.ts`, imported by the route and `src/lib/auth.ts`.
+- Set-password errors are now distinct: too short, too many tries, server error, no connection.
+
+### PR #2: pilot readiness
+- **Production safety:** mock mode can never turn on in production; scan photos are purged after `PHOTO_RETENTION_DAYS` (60 in production); `npm run prisma:deploy`; Python mailer removed.
+- **Scanning:** order is code, selfie, location, save; a real selfie is required (no placeholder with a real camera); intent lifetime 180 s; server time returned with the intent; Time in refused outside internship dates or while an earlier day is still open (`PREVIOUS_SESSION_OPEN`); Time out overlap returns 409 `SESSION_OVERLAP` instead of 500.
+- **Accounts and privacy:** password reset links; HR can correct intern name and email; failed emails are reported (`emailSent`, 502 `MAIL_DELIVERY_FAILED`); `/update-user` disabled; completed interns get read-only history; public `/privacy` notice accepted at intern setup and recorded in the audit log.
+- **Corrections:** session must match the date (`SESSION_MISMATCH`); future times refused (`TIME_IN_FUTURE`); approval checks overlap with an open session on the same date; History lists workdays with no records; advisory reading runs right after a request.
+- **Offices:** print pages and detail metadata require HR; expired posters cannot be printed; new policies start at office-local midnight.
+- **Reports and audit:** days with an unfinished session show "Partly pending"; workdays follow the policy; audit date filters use office days, filter before paging, and exports refuse more than 10,000 rows.
+- **Found by new tests:** a Time in and out in the same second crashed the credit engine; the internship edit dialog validated unchanged fields.
+
+## Lessons (things that caused bugs here)
+
+- **One source of truth for rules shared by screen and server.** Password lengths live only in `src/lib/ui/password.ts`.
+- **Never report an unknown server error as a connection problem.** "network" in `src/lib/auth/client-api.ts` means no reply arrived.
+- **Sample-data tests do not exercise the real routes.** `npm run test:e2e` uses mock APIs. Anything touching auth, scanning or the database needs a test in `tests/e2e-real/` (`npm run test:e2e:real`).
+- **Prisma loads `.env`.** Integration tests must override every value they rely on (for example clear `QR_SIGNING_KEYS_JSON`), or the developer's keyring wins.
+- **The database exclusion constraint ignores open sessions.** Overlap checks involving an open session must be done in code, and only for the same date.
+- **Replace a link only after the email is sent.**
+- **Chromium's fake GPS keeps the time it was set.** Set the location after the scan starts, or the server answers `LOCATION_PRE_INTENT`.
+- **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
+- **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.

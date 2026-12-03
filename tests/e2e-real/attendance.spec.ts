@@ -1,0 +1,119 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import {
+  createInternViaApi,
+  finishInternSetup,
+  newIntern,
+  setupLinkFrom,
+  signInAsHr,
+  waitForMail,
+} from "./support/app";
+import { APP_ORIGIN, addDays, officeToday, previousWorkday } from "./support/env";
+import { posterFrame, takeFreshFix, withPhone, writeCameraFile } from "./support/fake-camera";
+
+const cameraDir = mkdtempSync(path.join(tmpdir(), "trchr-e2e-camera-"));
+test.afterAll(() => rmSync(cameraDir, { recursive: true, force: true }));
+
+test.describe("Real mode: attendance", () => {
+  test("intern scans Time in and Time out through the real scan route", async ({ page }, testInfo) => {
+    const intern = newIntern("Scan Test");
+    const password = "Scan-pass-2026";
+
+    await signInAsHr(page);
+    await createInternViaApi(page.request, intern, officeToday());
+
+    // The printed posters, as the phone camera will see them.
+    const timeInCamera = path.join(cameraDir, "time-in.y4m");
+    const timeOutCamera = path.join(cameraDir, "time-out.y4m");
+    writeCameraFile(timeInCamera, await posterFrame(page, "Time in"));
+    writeCameraFile(timeOutCamera, await posterFrame(page, "Time out"));
+
+    // Time in, on a phone raised to the Time in poster.
+    const signedIn = await withPhone(testInfo, "Time in phone", { cameraFile: timeInCamera, jitterMeters: 3 }, async (phone) => {
+      await finishInternSetup(phone.page, setupLinkFrom(await waitForMail(intern.email)), password);
+      await phone.page.goto("/scan");
+      await expect(phone.page.getByRole("heading", { name: "Take a quick selfie to save Time in" })).toBeVisible();
+      await takeFreshFix(phone.context, 3);
+      await phone.page.getByTestId("confirm-selfie-btn").click();
+      await expect(phone.page.getByRole("heading", { name: "Time in saved" })).toBeVisible({ timeout: 30_000 });
+      return phone.context.storageState();
+    });
+
+    // Time out, same intern, now at the Time out poster.
+    await withPhone(
+      testInfo,
+      "Time out phone",
+      { cameraFile: timeOutCamera, jitterMeters: -4, storageState: signedIn },
+      async (phone) => {
+        await phone.page.goto("/scan");
+        await expect(phone.page.getByRole("heading", { name: "Take a quick selfie to save Time out" })).toBeVisible();
+        await takeFreshFix(phone.context, -4);
+        await phone.page.getByTestId("confirm-selfie-btn").click();
+        await expect(phone.page.getByRole("heading", { name: "Time out saved" })).toBeVisible({ timeout: 30_000 });
+      },
+    );
+
+    // HR sees the day in the attendance records.
+    await page.goto(`/hr/attendance?q=${encodeURIComponent(intern.name)}`);
+    await expect(page.getByText(intern.name).first()).toBeVisible();
+  });
+
+  test("a poster already in view when the camera opens is read", async ({ page }, testInfo) => {
+    test.fixme(true, "App bug: a QR decoded before the camera reports ready is dropped and the scanner stops (scan-state ignores 'decoded' while 'starting').");
+    const intern = newIntern("Instant Scan");
+
+    await signInAsHr(page);
+    await createInternViaApi(page.request, intern, officeToday());
+    const camera = path.join(cameraDir, "instant-time-in.y4m");
+    writeCameraFile(camera, await posterFrame(page, "Time in"), { posterFromFirstFrame: true });
+
+    await withPhone(testInfo, "Instant phone", { cameraFile: camera, jitterMeters: 2 }, async (phone) => {
+      await finishInternSetup(phone.page, setupLinkFrom(await waitForMail(intern.email)), "Instant-pass-2026");
+      await phone.page.goto("/scan");
+      await expect(phone.page.getByRole("heading", { name: "Take a quick selfie to save Time in" })).toBeVisible();
+    });
+  });
+
+  test("intern files a correction, HR approves it, and the DTR shows the hours", async ({ page, browser }) => {
+    const intern = newIntern("Correction Test");
+    const password = "Corr-pass-2026";
+    const today = officeToday();
+    const day = previousWorkday(today);
+
+    await signInAsHr(page);
+    const internId = await createInternViaApi(page.request, intern, addDays(today, -14));
+
+    // The intern asks for a missed day: 09:00 to 17:00.
+    const internContext = await browser.newContext({ baseURL: APP_ORIGIN });
+    const internPage = await internContext.newPage();
+    await finishInternSetup(internPage, setupLinkFrom(await waitForMail(intern.email)), password);
+    await internPage.goto(`/corrections/new?date=${day}`);
+    await expect(internPage.locator("#corr-date")).toHaveValue(day);
+    await expect(internPage.getByText("No scans recorded that day. Add both times.")).toBeVisible();
+    await internPage.getByText("Scan or location failed").click();
+    await internPage.getByLabel("Time in").fill("09:00");
+    await internPage.getByLabel("Time out").fill("17:00");
+    await internPage.getByLabel("Explain what happened").fill("The scanner would not open; my team lead saw me all day.");
+    await internPage.getByRole("button", { name: "Send to HR" }).click();
+    await expect(internPage.getByRole("heading", { name: "Sent to HR" })).toBeVisible();
+    await internContext.close();
+
+    // HR approves it from the review queue.
+    await page.goto("/hr/reviews");
+    await page.getByRole("link", { name: intern.name }).first().click();
+    await page.waitForURL(/\/hr\/reviews\/[^/?]+/);
+    await page.getByLabel(/Decision note/).fill("Approved: team lead confirmed the full day.");
+    await page.getByRole("button", { name: "Approve correction" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Approved." })).toBeVisible();
+
+    // The DTR for that day credits 8 hours less the 1-hour break.
+    await page.goto(`/hr/reports?subject=${internId}&period=custom&from=${day}&to=${day}`);
+    const stat = (label: string) => page.getByText(label, { exact: true }).locator("..");
+    await expect(stat("Credited this period")).toContainText("7h 00m");
+    await expect(stat("Days credited")).toContainText(/^Days credited\s*1\s*of 1 workdays$/);
+  });
+});
