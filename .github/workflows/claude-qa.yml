@@ -149,10 +149,21 @@ jobs:
           # Read-only job token: this job cannot change the repository or issues.
           github_token: ${{ secrets.GITHUB_TOKEN }}
           prompt: |
-            Follow the charter in .github/claude/qa-charter.md.
+            Read and follow the charter in .github/claude/qa-charter.md.
             The HR password for this throwaway copy is E2e-only-hr-password.
-            Use the Playwright MCP browser tools to test. Write your report to
-            qa-output/findings.json and qa-output/summary.md before you run out of turns.
+            Use the Playwright MCP browser tools to test.
+
+            You have 80 turns. Use them: keep testing until about turn 70, then
+            write your report. Do not stop after a quick look. Test as both
+            people who use the app:
+            - HR: work through every area in the charter.
+            - Intern: as HR, add a new intern; open the setup email from the test
+              inbox; sign out; finish the setup as the intern; then use the intern
+              pages (home, history, corrections, a new correction) and try
+              opening HR pages and other interns' data.
+
+            Write your report to qa-output/findings.json and qa-output/summary.md
+            by turn 75. In summary.md, list each charter area and what you did in it.
             If the browser tools cannot open the app, write the exact error to
             qa-output/blocked.md instead of findings.json and stop.
           claude_args: |
@@ -177,6 +188,15 @@ jobs:
             exit 1
           fi
           echo "Claude QA finished; findings are in the claude-qa-findings artifact." >> "$GITHUB_STEP_SUMMARY"
+
+      # Claude's messages are hidden in the job log. Keep them with the report so
+      # a short or odd run can be explained. Test data only (throwaway database).
+      - name: Keep Claude's transcript
+        if: always() && env.HAS_CLAUDE_CREDENTIAL == 'true'
+        run: |
+          mkdir -p qa-output
+          cp "${{ runner.temp }}/claude-execution-output.json" qa-output/transcript.json 2>/dev/null \
+            || echo "No transcript was written."
 
       - name: Upload findings
         if: always() && env.HAS_CLAUDE_CREDENTIAL == 'true'
