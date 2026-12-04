@@ -7,6 +7,8 @@ import { ExampleValuesBanner, versionRange } from "@/components/views/hr/setup-s
 import { NewPolicyDraftButton } from "@/components/views/hr/new-policy-draft-button";
 import { PolicyEditor } from "@/components/views/hr/policy-editor";
 import { PolicyExample } from "@/components/views/hr/policy-example";
+import { ViewOnlyNote } from "@/components/views/hr/office-setup-view";
+import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { formatDuration, formatShortDate } from "@/lib/ui/format";
 import { roundingLabel, workdaysLabel } from "@/lib/ui/policy";
 import type { PoliciesVM, PolicyVersionVM } from "@/lib/ui/view-models";
@@ -59,7 +61,17 @@ function LockedDetails({ version, example }: { version: PolicyVersionVM; example
   );
 }
 
-export function PoliciesView({ data, mock }: { data: PoliciesVM; mock: boolean }) {
+export function PoliciesView({
+  data,
+  mock,
+  allow = HR_ALLOWED,
+}: {
+  data: PoliciesVM;
+  mock: boolean;
+  /** IT sees policies but cannot draft or publish them. */
+  allow?: Allowed;
+}) {
+  const canEdit = allow.edit_setup;
   const hasDraft = data.versions.some((version) => version.state === "DRAFT");
   const latestVersion = data.versions[0]?.version ?? 1;
 
@@ -68,8 +80,9 @@ export function PoliciesView({ data, mock }: { data: PoliciesVM; mock: boolean }
       <PageHeader
         title="Attendance policies"
         subtitle="The rules that turn sessions into credited hours. A version locks once any attendance uses it."
-        actions={!hasDraft ? <NewPolicyDraftButton fromVersion={latestVersion} mock={mock} /> : undefined}
+        actions={!hasDraft && canEdit ? <NewPolicyDraftButton fromVersion={latestVersion} mock={mock} /> : undefined}
       />
+      {canEdit ? null : <ViewOnlyNote />}
       <ExampleValuesBanner>These numbers are placeholders until HR confirms the office&apos;s real schedule, break and rounding rules.</ExampleValuesBanner>
 
       <div className="flex flex-wrap items-start gap-5">
@@ -111,7 +124,9 @@ export function PoliciesView({ data, mock }: { data: PoliciesVM; mock: boolean }
 
         <section aria-label={`Version ${data.selected.version}`} className="min-w-0 shrink grow-[2] basis-[560px] rounded-card border border-border bg-card shadow-card">
           {data.selected.state === "DRAFT" ? (
-            <PolicyEditor draft={data.selected} base={data.base} example={data.example} mock={mock} />
+            <fieldset disabled={!canEdit} className="contents">
+              <PolicyEditor draft={data.selected} base={data.base} example={data.example} mock={mock} />
+            </fieldset>
           ) : (
             <LockedDetails version={data.selected} example={data.example} />
           )}

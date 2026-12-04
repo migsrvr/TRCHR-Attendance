@@ -12,6 +12,7 @@ import { cache } from "react";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { can, isStaff, type Action } from "@/lib/auth/permissions";
 import { AppError } from "@/lib/http/errors";
 
 export interface AuthenticatedActor {
@@ -116,13 +117,23 @@ export async function requireApiUser(request: Request): Promise<AuthenticatedAct
   return actor;
 }
 
-export async function requireApiHr(request: Request): Promise<AuthenticatedActor> {
+/** API guard for staff routes: the signed-in account's role must allow `action` (see `permissions.ts`). */
+export async function requireApiCan(request: Request, action: Action): Promise<AuthenticatedActor> {
   const actor = await requireApiUser(request);
-  if (actor.role !== "HR") {
-    throw new AppError(403, "FORBIDDEN", "Only HR accounts can access this resource.", false);
+  if (!can(actor.role, action)) {
+    throw new AppError(403, "FORBIDDEN", FORBIDDEN_MESSAGE[action], false);
   }
   return actor;
 }
+
+const FORBIDDEN_MESSAGE: Record<Action, string> = {
+  view_hr: "Only HR and IT accounts can access this resource.",
+  manage_accounts: "Only HR and IT accounts can manage accounts.",
+  review_corrections: "Only HR can review corrections.",
+  edit_setup: "Only HR can change offices, posters, policies and departments.",
+  edit_internships: "Only HR can change internship details.",
+  view_photos: "Only HR can see scan photos.",
+};
 
 const loadCachedInternByUserId = cache(async (userId: string) => {
   return prisma.internship.findFirst({
@@ -192,15 +203,25 @@ export async function requireApiIntern(request: Request): Promise<ActiveInternAc
   return loadActiveInternActor(actor);
 }
 
-/** Page guard for (hr) layouts and pages. Redirects unauthenticated or wrong-role users. */
-export async function requirePageHr(currentPath = "/hr"): Promise<AuthenticatedActor | null> {
+/**
+ * Page guard for (hr) layouts and pages: HR and IT. Pass an action for pages
+ * only some staff may use (IT is sent back to `fallback`). Interns go to their
+ * dashboard; signed-out visitors to sign-in.
+ */
+export async function requirePageStaff(
+  currentPath = "/hr",
+  options: { action?: Action; fallback?: string } = {},
+): Promise<AuthenticatedActor | null> {
   if (isMockModeEnabled()) return null;
   const actor = await getServerActor();
   if (!actor || actor.status !== "ACTIVE") {
     redirect(`/sign-in?next=${encodeURIComponent(currentPath)}`);
   }
-  if (actor.role !== "HR") {
+  if (!isStaff(actor.role)) {
     redirect("/dashboard");
+  }
+  if (options.action && !can(actor.role, options.action)) {
+    redirect(options.fallback ?? "/hr");
   }
   return actor;
 }

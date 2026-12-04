@@ -1,4 +1,4 @@
-import { isMockModeEnabled, requireApiHr } from "@/lib/auth/session";
+import { isMockModeEnabled, requireApiCan } from "@/lib/auth/session";
 import { errorResponse } from "@/lib/http/errors";
 import { getCorrelationId } from "@/lib/http/guard";
 import { toCsv } from "@/lib/ui/csv";
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       const log = await getAuditLog(filters);
       entries = log.entries;
     } else {
-      await requireApiHr(request);
+      await requireApiCan(request, "view_hr");
       const log = await listAuditEntries({ ...filters, exportAll: true });
       entries = log.entries;
       timeZone = log.timeZone;

@@ -1,6 +1,6 @@
 # TRCHR: notes for coding agents
 
-Intern attendance app for Top Realty: QR scan with selfie and location, hour credit, corrections, HR reviews and reports. Next.js 16 (App Router), React 19, TypeScript, Prisma 6 on PostgreSQL, Better Auth, nodemailer, Vitest, Playwright.
+Intern attendance app for Top Realty: QR scan with selfie and location, hour credit, corrections, HR reviews and reports. Roles: intern, HR, and IT (reads every HR page and manages accounts). Next.js 16 (App Router), React 19, TypeScript, Prisma 6 on PostgreSQL, Better Auth, nodemailer, Vitest, Playwright.
 
 ## Read first
 
@@ -15,7 +15,7 @@ Other references: `docs/project-status.md`, `docs/vercel-deployment.md`, `docs/e
 - **Schema changes:** apply the migration to the production database before the code that needs it is merged. Ask the owner first.
 - **Never touch production data or read secrets without asking.** That includes `.env`, `.env.local` and the owner's production settings file outside the repo.
 - **Write a failing test first**, then the fix. For auth, scanning or database behaviour, add or extend a real-mode test in `tests/e2e-real/`.
-- **Keep shared rules in one place** (see Lessons in `docs/known-issues.md`).
+- **Keep shared rules in one place** (see Lessons in `docs/known-issues.md`). Who may do what is only in `src/lib/auth/permissions.ts`.
 - **The owner writes code with Claude, not OpenCode/Muse.** Do not send this code to other model providers.
 - Plain, short wording in UI text and docs.
 

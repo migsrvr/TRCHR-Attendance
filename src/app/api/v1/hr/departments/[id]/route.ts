@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
@@ -21,7 +21,7 @@ export async function PATCH(
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "edit_setup");
     assertRateLimit(adminRateLimiter, `dept-rename:${actor.userId}`);
 
     const { id } = await context.params;

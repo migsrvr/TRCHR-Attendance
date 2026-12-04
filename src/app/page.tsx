@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { DevModeBanner } from "@/components/shell/dev-mode-banner";
+import { homeFor } from "@/lib/auth/permissions";
 import { getMockModeReason, getServerActor, isMockModeEnabled } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
@@ -37,5 +38,5 @@ export default async function HomePage() {
   if (!actor || actor.status !== "ACTIVE") {
     redirect("/sign-in");
   }
-  redirect(actor.role === "HR" ? "/hr" : "/dashboard");
+  redirect(homeFor(actor.role));
 }

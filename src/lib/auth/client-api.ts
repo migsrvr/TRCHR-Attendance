@@ -77,7 +77,7 @@ function setPasswordRedirect(json: unknown): string {
 /** Where a signed-in user lands, by role. */
 function homeFor(json: unknown): string {
   const role = (json as { user?: { role?: unknown } } | null)?.user?.role;
-  return role === "HR" ? "/hr" : "/dashboard";
+  return role === "HR" || role === "IT" ? "/hr" : "/dashboard";
 }
 
 export function createHttpAuthApi(base = "/api/auth", v1Base = "/api/v1"): AuthApi {

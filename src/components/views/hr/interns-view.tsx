@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatusMark } from "@/components/ui/status-mark";
 import { AddInternDialog } from "@/components/views/hr/add-intern-dialog";
 import { ResendLinkButton, RowActions } from "@/components/views/hr/intern-row-controls";
+import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { formatDuration, formatHours, formatShortDate } from "@/lib/ui/format";
 import { hoursProgress } from "@/lib/ui/hours";
 import type { InternAccountTab, InternListRowVM, InternListVM } from "@/lib/ui/view-models";
@@ -37,13 +38,13 @@ function listHref(params: { tab: InternAccountTab; query?: string; department?: 
 const dateRange = (row: InternListRowVM) =>
   row.endDateIso ? `${formatShortDate(row.startDateIso)} – ${formatShortDate(row.endDateIso)}` : `From ${formatShortDate(row.startDateIso)}`;
 
-function InternRow({ row, mock }: { row: InternListRowVM; mock: boolean }) {
+function InternRow({ row, mock, allow }: { row: InternListRowVM; mock: boolean; allow: Allowed }) {
   const pending = row.tab === "pending";
   const muted = row.tab === "disabled";
   const progress = hoursProgress(row);
   const links = pending
     ? [
-        { href: `/hr/interns/${row.id}`, label: "Fix name or email" },
+        { href: `/hr/interns/${row.id}`, label: allow.edit_internships ? "Fix name or email" : "View profile" },
         { href: "/hr/audit", label: "View setup history" },
       ]
     : [
@@ -122,12 +123,14 @@ export function InternsView({
   mock,
   openAdd = false,
   notice,
+  allow = HR_ALLOWED,
 }: {
   data: InternListVM;
   mock: boolean;
   openAdd?: boolean;
   /** Set after HR deleted an intern from their profile. */
   notice?: "deleted";
+  allow?: Allowed;
 }) {
   const { counts } = data;
   const filtered = Boolean(data.query || data.department);
@@ -228,7 +231,7 @@ export function InternsView({
               </thead>
               <tbody>
                 {data.rows.map((row) => (
-                  <InternRow key={row.id} row={row} mock={mock} />
+                  <InternRow key={row.id} row={row} mock={mock} allow={allow} />
                 ))}
               </tbody>
             </table>

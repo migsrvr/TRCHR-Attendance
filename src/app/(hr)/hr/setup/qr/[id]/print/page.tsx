@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { QrPrint } from "@/components/views/hr/qr-print";
-import { requirePageHr } from "@/lib/auth/session";
+import { requirePageStaff } from "@/lib/auth/session";
 import { formatLongDate } from "@/lib/ui/format";
 import { getCheckpointPrint } from "@/lib/ui/queries/hr";
 
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 /** One printable poster per checkpoint code, posted at the entrance for the month. */
 export default async function QrPrintPage({ params }: { params: Params }) {
   // Layouts render in parallel with pages, so the page guards its own data.
-  await requirePageHr("/hr/setup");
+  await requirePageStaff("/hr/setup", { action: "edit_setup", fallback: "/hr/setup" });
   const data = await getCheckpointPrint((await params).id);
   if (!data) notFound();
   const { checkpoint } = data;

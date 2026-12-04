@@ -9,6 +9,7 @@ import { StatusMark } from "@/components/ui/status-mark";
 import { AccountActions } from "@/components/views/hr/account-actions";
 import { EditInternDialog } from "@/components/views/hr/edit-intern-dialog";
 import { ProfileTabs } from "@/components/views/hr/profile-tabs";
+import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { reasonLabel } from "@/lib/ui/correction-form";
 import { formatDuration, formatShortDate } from "@/lib/ui/format";
 import type { StatusKind } from "@/lib/ui/status";
@@ -134,7 +135,16 @@ function AssignmentsPanel({ data }: { data: InternProfileVM }) {
   );
 }
 
-export function InternProfileView({ data, mock }: { data: InternProfileVM; mock: boolean }) {
+export function InternProfileView({
+  data,
+  mock,
+  allow = HR_ALLOWED,
+}: {
+  data: InternProfileVM;
+  mock: boolean;
+  /** What the viewer may do: IT manages the account but cannot edit the internship. */
+  allow?: Allowed;
+}) {
   const { hours, stats } = data;
   const endYear = data.endDateIso ? data.endDateIso.slice(0, 4) : data.startDateIso.slice(0, 4);
   const dates = data.endDateIso
@@ -215,7 +225,7 @@ export function InternProfileView({ data, mock }: { data: InternProfileVM; mock:
             <CardHeader
               id="profile-internship-title"
               title="Internship"
-              action={<EditInternDialog data={data} mock={mock} />}
+              action={allow.edit_internships ? <EditInternDialog data={data} mock={mock} /> : undefined}
             />
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-5 pb-4 text-[13px] leading-[18px]">
               <dt className="text-muted-foreground">Department</dt>

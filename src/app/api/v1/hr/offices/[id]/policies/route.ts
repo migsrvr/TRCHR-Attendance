@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
@@ -17,7 +17,7 @@ const createDraftSchema = z
 export async function GET(request: Request) {
   const correlationId = getCorrelationId(request);
   try {
-    await requireApiHr(request);
+    await requireApiCan(request, "view_hr");
     const versionParam = new URL(request.url).searchParams.get("version");
     const data = await listPolicyVersions(versionParam ? Number(versionParam) : undefined);
     return jsonResponse(data, 200, { "X-Correlation-Id": correlationId });
@@ -33,7 +33,7 @@ export async function POST(
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "edit_setup");
     assertRateLimit(adminRateLimiter, `policy-create:${actor.userId}`);
 
     const { id } = await context.params;

@@ -8,6 +8,8 @@ export interface InviteHrUserRequest {
   clientRequestId: string;
   name: string;
   email: string;
+  /** Defaults to HR. Only IT may invite IT. */
+  role?: "HR" | "IT";
 }
 
 export interface InvitedHrUser {
@@ -33,11 +35,12 @@ const GENERIC = "Couldn't save. Check your connection and try again.";
 
 const MESSAGES: Record<string, string> = {
   EMAIL_TAKEN: "That email already has an account.",
-  CANNOT_DISABLE_SELF: "You can't disable your own HR account.",
+  CANNOT_DISABLE_SELF: "You can't disable your own account.",
   MAIL_DELIVERY_FAILED: "The email couldn't be sent. Check the company mail settings, then try again.",
   LAST_ACTIVE_HR: "At least one active HR account must remain.",
-  ACCOUNT_DISABLED: "Reactivate this HR account before sending a setup link.",
-  FORBIDDEN: "Only HR can manage team accounts. Sign in with an HR account.",
+  LAST_ACTIVE_IT: "At least one active IT account must remain.",
+  ACCOUNT_DISABLED: "Reactivate this account before sending a setup link.",
+  FORBIDDEN: "You can't change this account. Only IT manages IT accounts.",
   UNAUTHENTICATED: "You've been signed out. Sign in again, then try again.",
 };
 

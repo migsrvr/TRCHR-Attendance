@@ -4,6 +4,8 @@
  * office-local "YYYY-MM-DD", durations are integer minutes.
  */
 
+import type { UserRole } from "@prisma/client";
+import type { Allowed } from "@/lib/auth/permissions";
 import type { CorrectionRequestStatus, UserStatus } from "@prisma/client";
 
 import type { CorrectionProposal, CorrectionReason, RecordedDay } from "@/lib/ui/correction-form";
@@ -91,7 +93,7 @@ export interface NewCorrectionVM {
 export interface SetupLinkVM {
   email: string;
   firstName: string;
-  role: "INTERN" | "HR";
+  role: UserRole;
   /** "reset": HR sent it to an account that is already active; "setup": first password. */
   purpose: "setup" | "reset";
   department?: string;
@@ -143,6 +145,8 @@ export interface HrShellVM {
   reviewCount: number;
   /** e.g. "Top Realty office · Asia/Manila". */
   officeLabel: string;
+  /** What the signed-in staff member may do; screens hide the rest (the server refuses it anyway). */
+  allow: Allowed;
 }
 
 export interface NeedsYouItemVM {
@@ -583,6 +587,9 @@ export interface HrUserRowVM {
   name: string;
   email: string;
   status: UserStatus;
+  role: "HR" | "IT";
+  /** False when the viewer may not change this account (HR viewing an IT account). */
+  canManage: boolean;
   isCurrentUser: boolean;
   setupLinkSentIso?: string;
   lastSignInLabel?: string;
@@ -590,6 +597,8 @@ export interface HrUserRowVM {
 
 export interface HrTeamVM {
   users: HrUserRowVM[];
+  /** Only IT may invite IT accounts. */
+  canInviteIt: boolean;
 }
 
 export type AuditCategory = "office" | "qr" | "policy" | "accounts" | "corrections" | "attendance";

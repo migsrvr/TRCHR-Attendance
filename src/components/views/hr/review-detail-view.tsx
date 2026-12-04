@@ -8,6 +8,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { StatusMark } from "@/components/ui/status-mark";
 import { DecisionForm } from "@/components/views/hr/decision-form";
 import { JevRetryButton } from "@/components/views/hr/jev-retry-button";
+import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { formatDuration, formatHours, formatShortDate } from "@/lib/ui/format";
 import type { ReviewDetailVM, ReviewTimesVM } from "@/lib/ui/view-models";
@@ -44,7 +45,19 @@ function TimesTimeline({ title, times, data, ticks }: { title: string; times: Re
   );
 }
 
-function JevCard({ data, firstName, mock, open }: { data: ReviewDetailVM; firstName: string; mock: boolean; open: boolean }) {
+function JevCard({
+  data,
+  firstName,
+  mock,
+  open,
+  canRetry,
+}: {
+  data: ReviewDetailVM;
+  firstName: string;
+  mock: boolean;
+  open: boolean;
+  canRetry: boolean;
+}) {
   const { jev } = data;
   return (
     <Card labelledBy="jev-title">
@@ -102,14 +115,14 @@ function JevCard({ data, firstName, mock, open }: { data: ReviewDetailVM; firstN
           <p className="mt-1 text-xs leading-[18px] text-muted-foreground">
             Jev couldn&apos;t read this request, so it has no category. Decide from the explanation and the scans.
           </p>
-          {jev.canRetry && open ? <JevRetryButton correctionId={data.id} mock={mock} /> : null}
+          {jev.canRetry && open && canRetry ? <JevRetryButton correctionId={data.id} mock={mock} /> : null}
         </div>
       )}
     </Card>
   );
 }
 
-function EvidenceCard({ data }: { data: ReviewDetailVM }) {
+function EvidenceCard({ data, showPhotos }: { data: ReviewDetailVM; showPhotos: boolean }) {
   return (
     <Card labelledBy="evidence-title">
       <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
@@ -142,7 +155,10 @@ function EvidenceCard({ data }: { data: ReviewDetailVM }) {
               </dd>
             </dl>
           </div>
-          {scan.photoDataUrl || scan.wallPosterDataUrl ? (
+          {(scan.photoDataUrl || scan.wallPosterDataUrl) && !showPhotos ? (
+            <p className="text-xs text-muted-foreground">Photo hidden. Only HR can see scan photos.</p>
+          ) : null}
+          {(scan.photoDataUrl || scan.wallPosterDataUrl) && showPhotos ? (
             <div className="flex items-center gap-2.5 rounded-btn border border-hairline bg-background/60 p-2.5">
               {scan.photoDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -198,9 +214,12 @@ export function ReviewDetailView({
   data,
   mock,
   initialConflict = false,
+  allow = HR_ALLOWED,
 }: {
   data: ReviewDetailVM;
   mock: boolean;
+  /** What the viewer may do: IT sees the request but cannot decide it or see photos. */
+  allow?: Allowed;
   /** Development switch to preview the 409 state. */
   initialConflict?: boolean;
 }) {
@@ -292,7 +311,11 @@ export function ReviewDetailView({
                 </li>
               ))}
             </ol>
-            {open ? (
+            {open && !allow.review_corrections ? (
+              <p className="border-t border-hairline px-5 py-4 text-xs leading-[18px] text-muted-foreground">
+                Waiting on HR. Only HR can decide corrections.
+              </p>
+            ) : open ? (
               <DecisionForm
                 correctionId={data.id}
                 version={data.version}
@@ -313,8 +336,8 @@ export function ReviewDetailView({
         </div>
 
         <div className="flex min-w-0 shrink grow basis-80 flex-col gap-5">
-          <JevCard data={data} firstName={firstName} mock={mock} open={open} />
-          <EvidenceCard data={data} />
+          <JevCard data={data} firstName={firstName} mock={mock} open={open} canRetry={allow.review_corrections} />
+          <EvidenceCard data={data} showPhotos={allow.view_photos} />
           <Card labelledBy="history-title">
             <CardHeader id="history-title" title="History" />
             <ol className="flex flex-col gap-3 px-5 pb-5">

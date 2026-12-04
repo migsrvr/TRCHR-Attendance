@@ -13,7 +13,7 @@ export default async function HrDepartmentsPage() {
   const [shell, rows] = await Promise.all([getHrShell(), getDepartments()]);
   return (
     <HrShell shell={shell} active="departments" title="Departments">
-      <DepartmentsView rows={rows} mock={isMockModeEnabled()} />
+      <DepartmentsView rows={rows} mock={isMockModeEnabled()} allow={shell.allow} />
     </HrShell>
   );
 }

@@ -57,7 +57,7 @@ export function AuditLogView({ data }: { data: AuditLogVM }) {
           value={data.who === "anyone" ? "" : data.who}
           options={[
             { value: "", label: "Anyone" },
-            { value: "hr", label: "HR" },
+            { value: "hr", label: "HR and IT" },
             { value: "system", label: "System" },
           ]}
         />

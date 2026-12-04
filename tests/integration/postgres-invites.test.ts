@@ -48,7 +48,7 @@ describe.skipIf(!TEST_DB_URL)("PostgreSQL invite emails", () => {
     });
 
   const inviteHr = (email: string) =>
-    accounts.inviteHrUser({ actorId: ids.hr, name: "Invite Check HR", email, correlationId: randomUUID() });
+    accounts.inviteHrUser({ actorId: ids.hr, actorRole: "HR", name: "Invite Check HR", email, correlationId: randomUUID() });
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_DB_URL;

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PrintAllButton, QrSvg } from "@/components/views/hr/qr-print";
-import { requirePageHr } from "@/lib/auth/session";
+import { requirePageStaff } from "@/lib/auth/session";
 import { formatLongDate } from "@/lib/ui/format";
 import { getAllActiveCheckpointPrints } from "@/lib/ui/queries/hr";
 
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 /** Multi-page printable bundle: one poster per page (Time in, Time out, etc.) for monthly office posting. */
 export default async function QrPrintAllPage() {
-  await requirePageHr("/hr/setup");
+  await requirePageStaff("/hr/setup", { action: "edit_setup", fallback: "/hr/setup" });
   const { officeName, items: all } = await getAllActiveCheckpointPrints();
   const items = all.flatMap(({ checkpoint, token }) => (token ? [{ checkpoint, token }] : []));
   const expired = all.filter((item) => !item.token).map((item) => item.checkpoint);

@@ -21,6 +21,12 @@ Last updated: 2026-12-04.
 
 ## Fixed
 
+### `it-role`: IT role
+- New role `IT` (migration `0002_it_role`). IT sees every HR page, report, export and the audit log, and manages accounts: add interns, send setup and reset links, sign out, disable, delete interns, and manage HR accounts. IT cannot review corrections, ask for corrections, change offices, QR posters, policies or departments, edit internships, or see scan photos.
+- Who can do what lives only in `src/lib/auth/permissions.ts` (`can(role, action)`). Routes use `requireApiCan(request, action)`, pages `requirePageStaff`, and screens hide what the `allow` map from `getHrShell` says no to. `tests/unit/route-permissions.test.ts` pins each staff route to its permission.
+- Only IT manages IT accounts, so HR cannot switch off the people who watch over HR. HR may invite the first IT account while none is active. Neither HR nor IT can disable its own last active account.
+- IT cannot comment on correction requests (`addCorrectionComment`).
+
 ### `delete-intern`: HR can delete an intern
 - New: "Delete intern" on the intern profile (`account-actions.tsx`), confirmed by typing the intern's name. `deleteIntern` in `src/modules/accounts/index.ts` removes, in one transaction, the account, sign-ins, setup links, internships, scans (with selfies), sessions, corrections with their reviews, comments and assessments. Most links are `ON DELETE RESTRICT`, so it deletes children first; a new table that points at an internship or a user must be added there.
 - The audit log keeps one `intern.deleted` entry (name and counts, no email). Rows the intern wrote themselves show "Deleted intern" instead of "System", and records that no longer exist have no link.
@@ -99,6 +105,7 @@ Last updated: 2026-12-04.
 - **Playwright MCP keeps Chromium's sandbox on; Playwright Test turns it off.** On Ubuntu 24.04 runners the MCP browser needs `kernel.apparmor_restrict_unprivileged_userns=0`. An empty QA report only means "clean" if the browser started.
 - **Posters signed seconds apart are near-identical.** Retrying a QR test by signing a new poster is not an independent try; vary the drawing instead.
 - **zxing-js misses large, sharp QR codes.** A crisp synthetic frame is not proof that a code is unreadable on a phone; test decoders on camera-like frames.
+- **Roles: check `can(role, action)` from `src/lib/auth/permissions.ts`, never `role === "HR"`.** A third role (IT) found every place that assumed only intern or HR.
 - **Prisma reads `DIRECT_URL` from `.env` for migrations.** When migrating a throwaway database, set both `DATABASE_URL` and `DIRECT_URL`, or `prisma migrate deploy` runs against the database in `.env`.
 - **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
 - **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.

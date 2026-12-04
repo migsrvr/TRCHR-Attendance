@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { HrShell } from "@/components/shell/hr-shell";
 import { PageContentSkeleton } from "@/components/ui/section-skeleton";
 import { InternsView } from "@/components/views/hr/interns-view";
+import type { Allowed } from "@/lib/auth/permissions";
 import { isMockModeEnabled } from "@/lib/auth/session";
 import { getHrShell, getInternList } from "@/lib/ui/queries/hr";
 import type { InternAccountTab } from "@/lib/ui/view-models";
@@ -18,13 +19,15 @@ async function InternsContent({
   filters,
   openAdd,
   notice,
+  allow,
 }: {
   filters: { tab?: InternAccountTab; query?: string; department?: string; page?: number };
   openAdd: boolean;
   notice?: "deleted";
+  allow: Allowed;
 }) {
   const data = await getInternList(filters);
-  return <InternsView data={data} mock={isMockModeEnabled()} openAdd={openAdd} notice={notice} />;
+  return <InternsView data={data} mock={isMockModeEnabled()} openAdd={openAdd} notice={notice} allow={allow} />;
 }
 
 export default async function HrInternsPage({ searchParams }: { searchParams: SearchParams }) {
@@ -43,6 +46,7 @@ export default async function HrInternsPage({ searchParams }: { searchParams: Se
           }}
           openAdd={single("add") === "1"}
           notice={single("notice") === "deleted" ? "deleted" : undefined}
+          allow={shell.allow}
         />
       </Suspense>
     </HrShell>

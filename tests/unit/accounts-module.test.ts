@@ -135,7 +135,7 @@ describe("email delivery", () => {
     tx.user.findUnique.mockResolvedValue(null);
     tx.user.create.mockResolvedValue({ id: "h1", name: "Mara Lim", email: "mara@example.com" });
     await expect(
-      inviteHrUser({ actorId: "a", name: "Mara Lim", email: "mara@example.com", correlationId: "c" }),
+      inviteHrUser({ actorId: "a", actorRole: "HR", name: "Mara Lim", email: "mara@example.com", correlationId: "c" }),
     ).resolves.toMatchObject({ emailSent: false });
   });
 
@@ -172,7 +172,7 @@ describe("a new link replaces the old one only after it is sent", () => {
         prisma.office.findFirst.mockResolvedValue({ timezone: "Asia/Manila" });
         tx.office.findFirst.mockResolvedValue({ timezone: "Asia/Manila" });
       },
-      resend: () => resendHrSetupLink({ actorId: "a", targetUserId: "u1", correlationId: "c" }),
+      resend: () => resendHrSetupLink({ actorId: "a", actorRole: "HR", targetUserId: "u1", correlationId: "c" }),
     },
   ];
 

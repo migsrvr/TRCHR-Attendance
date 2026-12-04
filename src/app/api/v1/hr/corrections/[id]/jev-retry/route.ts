@@ -1,4 +1,4 @@
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { processReviewJobSoon } from "@/lib/http/background";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId } from "@/lib/http/guard";
@@ -14,7 +14,7 @@ export async function POST(
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "review_corrections");
     assertRateLimit(reviewRateLimiter, `jev-retry:${actor.userId}`);
 
     const { id } = await context.params;
