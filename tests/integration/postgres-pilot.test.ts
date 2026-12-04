@@ -216,6 +216,35 @@ describe.skipIf(!TEST_DB_URL)("PostgreSQL pilot checks", () => {
     await expect(session.getServerActor(headers)).resolves.toBeNull();
   });
 
+  it("gives an internship with no end date no end date on the intern's home", async () => {
+    const internship = await prisma.internship.findUniqueOrThrow({ where: { id: ids.internship } });
+    expect(internship.endDate).toBeNull();
+    const home = await attendance.getInternHomeData({
+      userId: ids.intern,
+      email,
+      name: "Pilot Intern",
+      role: "INTERN",
+      status: "ACTIVE",
+      sessionId: "pilot-session",
+      internship: {
+        id: internship.id,
+        departmentId: ids.department,
+        departmentName: `Pilot Dept ${tag}`,
+        officeId: ids.office,
+        officeName: `Pilot Office ${tag}`,
+        timeZone: "Asia/Manila",
+        requiredMinutes: internship.requiredMinutes,
+        startDate: internship.startDate,
+        endDate: null,
+        status: "ACTIVE",
+        attendanceVersion: internship.attendanceVersion,
+      },
+    });
+    // It used to fall back to today, so the home screen said "Ends <today>".
+    expect(home.hours.endDateIso).toBeNull();
+    expect(home.hours.workdaysLeft).toBe(0);
+  });
+
   it("leaves nothing behind when a decision fails before commit", async () => {
     const request = await fileCorrection("2025-03-03", "09:00", "17:00");
     failAudit.action = "review.approve";

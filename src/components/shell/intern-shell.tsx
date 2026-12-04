@@ -36,14 +36,15 @@ export function InternShell({
     <div className="app-frame flex flex-col overflow-hidden bg-background text-foreground">
       <header className="shrink-0 border-b border-border bg-card px-safe pt-safe">
         {back ? (
-          <div className="flex h-14 items-center px-2">
+          <div className="flex h-14 items-center justify-between gap-2 px-2 pr-4">
             <Link
               href={back.href}
-              className="flex h-11 items-center gap-1 rounded-btn pl-1 pr-3 text-sm font-semibold text-primary active:bg-muted"
+              className="flex h-11 min-w-0 items-center gap-1 rounded-btn pl-1 pr-3 text-sm font-semibold text-primary active:bg-muted"
             >
-              <ChevronLeft aria-hidden="true" className="size-5" />
-              {back.label}
+              <ChevronLeft aria-hidden="true" className="size-5 shrink-0" />
+              <span className="truncate">{back.label}</span>
             </Link>
+            <SignOutButton compact />
           </div>
         ) : (
           <div className="flex h-14 items-center gap-2.5 px-4">

@@ -70,4 +70,13 @@ describe("InternShell back header", () => {
     expect(html).toContain("Corrections");
     expect(html).not.toContain('aria-label="App"');
   });
+
+  it("keeps Sign out on pages with a back link", () => {
+    const html = renderToStaticMarkup(
+      <InternShell initials="AR" showTabs={false} back={{ href: "/corrections", label: "Corrections" }}>
+        <p>content</p>
+      </InternShell>,
+    );
+    expect(html).toContain('aria-label="Sign out"');
+  });
 });
