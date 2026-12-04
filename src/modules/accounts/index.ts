@@ -598,6 +598,84 @@ export async function setUserDisabled(input: {
   return { status: nextStatus };
 }
 
+/** Shown in the audit log for what a deleted intern did themselves. */
+export const DELETED_INTERN_LABEL = "Deleted intern";
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/**
+ * Deletes an intern and everything that belongs to them: sign-ins, password,
+ * setup links, internships, scans (with their selfies), sessions, corrections
+ * with their reviews and comments. HR must type the intern's name to confirm.
+ * One audit entry remains; the intern's own audit rows are labelled
+ * "Deleted intern" instead of showing as the system.
+ */
+export async function deleteIntern(input: {
+  readonly actorId: string;
+  readonly targetUserId: string;
+  readonly confirmName: string;
+  readonly correlationId: string;
+}): Promise<{ readonly name: string }> {
+  const user = await prisma.user.findUnique({ where: { id: input.targetUserId } });
+  if (!user || user.role !== "INTERN") {
+    throw new AppError(404, "INTERN_NOT_FOUND", "Intern account not found.", false);
+  }
+  const typed = input.confirmName.trim().replace(/\s+/g, " ").toLowerCase();
+  if (typed !== user.name.trim().replace(/\s+/g, " ").toLowerCase()) {
+    throw new AppError(400, "NAME_MISMATCH", "Type the intern's full name to confirm.", false);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // Most links are ON DELETE RESTRICT, so children go before parents.
+    const internshipIds = (await tx.internship.findMany({ where: { internUserId: user.id }, select: { id: true } })).map(
+      (row) => row.id,
+    );
+    const byInternship = { internshipId: { in: internshipIds } };
+    const requestIds = (await tx.correctionRequest.findMany({ where: byInternship, select: { id: true } })).map((row) => row.id);
+    const sessionIds = (await tx.attendanceSession.findMany({ where: byInternship, select: { id: true } })).map((row) => row.id);
+    const byRequest = { correctionRequestId: { in: requestIds } };
+    const reviewIds = (await tx.hrReview.findMany({ where: byRequest, select: { id: true } })).map((row) => row.id);
+
+    const scans = await tx.attendanceScan.count({ where: byInternship });
+    await tx.attendanceRevision.deleteMany({ where: { OR: [{ sessionId: { in: sessionIds } }, { reviewId: { in: reviewIds } }] } });
+    await tx.jevAssessment.deleteMany({ where: byRequest });
+    await tx.reviewJob.deleteMany({ where: byRequest });
+    await tx.correctionComment.deleteMany({ where: byRequest });
+    await tx.hrReview.deleteMany({ where: byRequest });
+    await tx.correctionRequest.deleteMany({ where: byInternship });
+    await tx.attendanceScan.deleteMany({ where: byInternship });
+    await tx.scanIntent.deleteMany({ where: { OR: [byInternship, { actorId: user.id }] } });
+    await tx.attendanceSession.deleteMany({ where: byInternship });
+    await tx.scanReceipt.deleteMany({ where: { actorId: user.id } });
+    await tx.internshipAssignment.deleteMany({ where: byInternship });
+    await tx.internship.deleteMany({ where: { id: { in: internshipIds } } });
+    await tx.verification.deleteMany({ where: { identifier: setupIdentifier(user.id) } });
+
+    // Their own audit rows lose the actor link below; keep them readable.
+    await tx.$executeRaw`
+      UPDATE "audit_event"
+      SET "after_values" = COALESCE("after_values", '{}'::jsonb) || jsonb_build_object('actorLabel', ${DELETED_INTERN_LABEL}::text)
+      WHERE "actor_id" = ${user.id}::uuid`;
+
+    // Sign-ins and the password go with the user (ON DELETE CASCADE).
+    await tx.user.delete({ where: { id: user.id } });
+
+    await recordAuditEvent(tx, {
+      actorId: input.actorId,
+      action: "intern.deleted",
+      resourceType: "user",
+      resourceId: user.id,
+      beforeValues: { status: user.status },
+      afterValues: {
+        summary: `Deleted ${user.name} and their records (${plural(scans, "scan")}, ${plural(sessionIds.length, "session")}, ${plural(requestIds.length, "correction")})`,
+      },
+      correlationId: input.correlationId,
+    });
+  });
+
+  return { name: user.name };
+}
+
 export async function updateIntern(input: {
   readonly actorId: string;
   readonly targetUserId: string;

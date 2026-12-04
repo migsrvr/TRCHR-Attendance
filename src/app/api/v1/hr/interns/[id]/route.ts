@@ -4,7 +4,7 @@ import { requireApiHr } from "@/lib/auth/session";
 import { AppError, errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
-import { getInternProfile, updateIntern } from "@/modules/accounts";
+import { deleteIntern, getInternProfile, updateIntern } from "@/modules/accounts";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,13 @@ const patchSchema = z
     status: z.enum(["ACTIVE", "COMPLETED", "CANCELLED"]).optional(),
     name: z.string().trim().min(2).max(100).optional(),
     email: z.string().trim().email().max(254).optional(),
+  })
+  .strict();
+
+const deleteSchema = z
+  .object({
+    /** The intern's full name, typed by HR to confirm. */
+    confirmName: z.string().max(200),
   })
   .strict();
 
@@ -63,6 +70,26 @@ export async function PATCH(
       correlationId,
     });
     return jsonResponse(updated, 200, { "X-Correlation-Id": correlationId });
+  } catch (error) {
+    return errorResponse(error, correlationId);
+  }
+}
+
+/** Deletes the intern and all their records. HR types the intern's name to confirm. */
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const correlationId = getCorrelationId(request);
+  try {
+    assertSameOrigin(request);
+    const actor = await requireApiHr(request);
+    assertRateLimit(adminRateLimiter, `delete-intern:${actor.userId}`);
+
+    const { id } = await context.params;
+    const body = await parseJsonBody(request, deleteSchema);
+    const result = await deleteIntern({ actorId: actor.userId, targetUserId: id, confirmName: body.confirmName, correlationId });
+    return jsonResponse(result, 200, { "X-Correlation-Id": correlationId });
   } catch (error) {
     return errorResponse(error, correlationId);
   }

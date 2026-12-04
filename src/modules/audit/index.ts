@@ -179,6 +179,48 @@ function buildDetail(
   };
 }
 
+/** Set by `deleteIntern` on the rows a deleted intern wrote, whose actor link is gone. */
+function actorLabelOf(afterValues: unknown): string | null {
+  const label = (afterValues as Record<string, unknown> | null)?.actorLabel;
+  return typeof label === "string" ? label : null;
+}
+
+function withoutActorLabel(afterValues: unknown): unknown {
+  if (typeof afterValues !== "object" || afterValues === null || !("actorLabel" in afterValues)) return afterValues;
+  const { actorLabel: _actorLabel, ...rest } = afterValues as Record<string, unknown>;
+  return Object.keys(rest).length > 0 ? rest : null;
+}
+
+/** "type:id" of linked records that no longer exist (a deleted intern), so they get no dead link. */
+async function missingRecords(rows: readonly { resourceType: string; resourceId: string | null }[]): Promise<Set<string>> {
+  const idsOf = (...types: string[]) => [
+    ...new Set(rows.filter((row) => types.includes(row.resourceType) && row.resourceId).map((row) => row.resourceId!)),
+  ];
+  const userIds = idsOf("user");
+  const internshipIds = idsOf("internship");
+  const requestIds = idsOf("correction_request");
+  const sessionIds = idsOf("attendance_session");
+  const uuids = (ids: string[]) => ids.filter((id) => UUID.test(id));
+  const [users, internships, requests, sessions] = await Promise.all([
+    userIds.length ? prisma.user.findMany({ where: { id: { in: uuids(userIds) } }, select: { id: true } }) : [],
+    internshipIds.length ? prisma.internship.findMany({ where: { id: { in: uuids(internshipIds) } }, select: { id: true } }) : [],
+    requestIds.length ? prisma.correctionRequest.findMany({ where: { id: { in: uuids(requestIds) } }, select: { id: true } }) : [],
+    sessionIds.length ? prisma.attendanceSession.findMany({ where: { id: { in: uuids(sessionIds) } }, select: { id: true } }) : [],
+  ]);
+  const missing = new Set<string>();
+  const mark = (type: string, ids: string[], found: { id: string }[]) => {
+    const present = new Set(found.map((row) => row.id));
+    for (const id of ids) if (!present.has(id)) missing.add(`${type}:${id}`);
+  };
+  mark("user", userIds, users);
+  mark("internship", internshipIds, internships);
+  mark("correction_request", requestIds, requests);
+  mark("attendance_session", sessionIds, sessions);
+  return missing;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function listAuditEntries(filters: {
   readonly query?: string;
   readonly who?: string;
@@ -238,8 +280,10 @@ export async function listAuditEntries(filters: {
     );
   }
 
+  const missing = await missingRecords(rows);
   const matches = rows
     .map((row): AuditEntryVM => {
+      const after = withoutActorLabel(row.afterValues);
       const cat = categoryForResource(row.resourceType, row.action);
       const datePart = officeDateIso(row.occurredAtUtc, timeZone);
       const timePart = formatClock(row.occurredAtUtc, timeZone);
@@ -249,12 +293,15 @@ export async function listAuditEntries(filters: {
         at: `${datePart} ${timePart}`,
         actor: row.actor
           ? { kind: "hr", name: row.actor.name }
-          : { kind: "system", name: "System" },
+          : { kind: "system", name: actorLabelOf(row.afterValues) ?? "System" },
         action: row.action,
         category: cat,
-        record: { label, href: recordHref(row.resourceType, row.resourceId) },
-        change: summarizeChange(row.beforeValues, row.afterValues, row.action),
-        detail: buildDetail(row.beforeValues, row.afterValues, row.correlationId),
+        record: {
+          label,
+          href: missing.has(`${row.resourceType}:${row.resourceId}`) ? undefined : recordHref(row.resourceType, row.resourceId),
+        },
+        change: summarizeChange(row.beforeValues, after, row.action),
+        detail: buildDetail(row.beforeValues, after, row.correlationId),
       };
     })
     .filter((entry) => {

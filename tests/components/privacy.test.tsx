@@ -1,10 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import PrivacyPage from "@/app/privacy/page";
 import { AccountActions } from "@/components/views/hr/account-actions";
 import { SetPasswordForm } from "@/components/views/auth/set-password-form";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
+
+// Account actions use the app router after a delete; these renders have none.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }) }));
 
 const link = { email: "rina@school.edu.ph", firstName: "Rina", expiresLabel: "Oct 25", purpose: "setup" as const };
 

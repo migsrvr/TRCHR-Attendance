@@ -117,7 +117,18 @@ function PageLink({ data, page, enabled, label }: { data: InternListVM; page: nu
   );
 }
 
-export function InternsView({ data, mock, openAdd = false }: { data: InternListVM; mock: boolean; openAdd?: boolean }) {
+export function InternsView({
+  data,
+  mock,
+  openAdd = false,
+  notice,
+}: {
+  data: InternListVM;
+  mock: boolean;
+  openAdd?: boolean;
+  /** Set after HR deleted an intern from their profile. */
+  notice?: "deleted";
+}) {
   const { counts } = data;
   const filtered = Boolean(data.query || data.department);
 
@@ -137,6 +148,12 @@ export function InternsView({ data, mock, openAdd = false }: { data: InternListV
           />
         }
       />
+
+      {notice === "deleted" ? (
+        <p role="status" className="rounded-btn border border-border bg-card px-4 py-3 text-[13px] font-medium leading-[19px] text-settled shadow-card">
+          Intern deleted. Their account and records are gone, and they no longer appear in DTR reports.
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Account status" className="inline-flex flex-wrap gap-1 rounded-btn bg-muted p-1">

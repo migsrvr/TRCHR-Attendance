@@ -17,12 +17,14 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 async function InternsContent({
   filters,
   openAdd,
+  notice,
 }: {
   filters: { tab?: InternAccountTab; query?: string; department?: string; page?: number };
   openAdd: boolean;
+  notice?: "deleted";
 }) {
   const data = await getInternList(filters);
-  return <InternsView data={data} mock={isMockModeEnabled()} openAdd={openAdd} />;
+  return <InternsView data={data} mock={isMockModeEnabled()} openAdd={openAdd} notice={notice} />;
 }
 
 export default async function HrInternsPage({ searchParams }: { searchParams: SearchParams }) {
@@ -40,6 +42,7 @@ export default async function HrInternsPage({ searchParams }: { searchParams: Se
             page: Number(single("page") ?? 1) || 1,
           }}
           openAdd={single("add") === "1"}
+          notice={single("notice") === "deleted" ? "deleted" : undefined}
         />
       </Suspense>
     </HrShell>

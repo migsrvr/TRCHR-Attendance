@@ -21,6 +21,10 @@ Last updated: 2026-12-04.
 
 ## Fixed
 
+### `delete-intern`: HR can delete an intern
+- New: "Delete intern" on the intern profile (`account-actions.tsx`), confirmed by typing the intern's name. `deleteIntern` in `src/modules/accounts/index.ts` removes, in one transaction, the account, sign-ins, setup links, internships, scans (with selfies), sessions, corrections with their reviews, comments and assessments. Most links are `ON DELETE RESTRICT`, so it deletes children first; a new table that points at an internship or a user must be added there.
+- The audit log keeps one `intern.deleted` entry (name and counts, no email). Rows the intern wrote themselves show "Deleted intern" instead of "System", and records that no longer exist have no link.
+
 ### `dtr-periods`: DTR opens on this month so far
 - The DTR page opened on the last finished half-month, so HR never saw today's hours without picking dates. It now opens on "This month so far" (1st to today, office time zone). The other choices are "Whole month", "Last month" and "Custom"; the 1st–15th and 16th–end buttons are gone, and old links with them open as Custom with the same dates. Presets are worked out from today on the server (`parseDtrScope` in `src/lib/ui/dtr.ts`), so the CSV link always matches the screen.
 - "of N workdays" counted days after today. It now counts only up to today (`workdaysSoFar`) and says "so far" when the range runs past today.
@@ -94,5 +98,6 @@ Last updated: 2026-12-04.
 - **Playwright MCP keeps Chromium's sandbox on; Playwright Test turns it off.** On Ubuntu 24.04 runners the MCP browser needs `kernel.apparmor_restrict_unprivileged_userns=0`. An empty QA report only means "clean" if the browser started.
 - **Posters signed seconds apart are near-identical.** Retrying a QR test by signing a new poster is not an independent try; vary the drawing instead.
 - **zxing-js misses large, sharp QR codes.** A crisp synthetic frame is not proof that a code is unreadable on a phone; test decoders on camera-like frames.
+- **Prisma reads `DIRECT_URL` from `.env` for migrations.** When migrating a throwaway database, set both `DATABASE_URL` and `DIRECT_URL`, or `prisma migrate deploy` runs against the database in `.env`.
 - **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
 - **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.
