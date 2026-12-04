@@ -56,7 +56,7 @@ no `@claude` trigger, so nobody outside the repository can spend the credit.
 
 **4. Claude QA (experimental)**: the same real-mode setup, seeded by running
 layer 2, then Claude drives a phone-sized browser through the Playwright MCP
-server for up to 80 turns, following `.github/claude/qa-charter.md`. It writes
+server for about 100 turns (hard limit 150; the action fails a run that passes its `--max-turns`), following `.github/claude/qa-charter.md`. It writes
 `qa-output/findings.json` and `summary.md` (artifact `claude-qa-findings`, kept
 30 days). The prompt asks it to test as HR and as an intern and to use most of
 its turns. The artifact also holds `transcript.json`, Claude's full session

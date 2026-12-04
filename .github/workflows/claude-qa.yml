@@ -153,7 +153,7 @@ jobs:
             The HR password for this throwaway copy is E2e-only-hr-password.
             Use the Playwright MCP browser tools to test.
 
-            You have 80 turns. Use them: keep testing until about turn 70, then
+            Plan for about 100 turns. Keep testing until about turn 85, then
             write your report. Do not stop after a quick look. Test as both
             people who use the app:
             - HR: work through every area in the charter.
@@ -163,12 +163,12 @@ jobs:
               opening HR pages and other interns' data.
 
             Write your report to qa-output/findings.json and qa-output/summary.md
-            by turn 75. In summary.md, list each charter area and what you did in it.
+            by turn 100. In summary.md, list each charter area and what you did in it.
             If the browser tools cannot open the app, write the exact error to
             qa-output/blocked.md instead of findings.json and stop.
           claude_args: |
             --mcp-config ${{ runner.temp }}/mcp.json
-            --max-turns 80
+            --max-turns 150
             --allowedTools "mcp__playwright,Write(qa-output/**),Edit(qa-output/**)"
             --disallowedTools "Bash(git push:*)"
 
