@@ -9,7 +9,6 @@ Last updated: 2026-12-03.
 | Bug | Where | Impact | Notes |
 | --- | --- | --- | --- |
 | No holiday calendar | | A holiday on a policy workday shows as "No scans" and counts as a workday | Out of scope for the pilot. |
-| A link click sometimes does nothing | Next.js 15.5.29 client navigation (`next/link`), not app code | About 2–5% of clicks from the review queue to a review never open it; clicking again works | Reproduced locally (built app, real database), also 3 s after load and with `prefetch={false}`. No console error: the router fetches the page and updates its state, but the new page is never shown. 15.5.29 is the latest 15.x; likely needs a Next.js 16 upgrade (not tried). Probably affects any client navigation. |
 
 ## Known limits (by design or deferred)
 
@@ -17,10 +16,15 @@ Last updated: 2026-12-03.
 - HR cannot edit attendance directly; changes go through intern correction requests.
 - Rate limits are in memory, so each Vercel instance counts separately.
 - Runs on free tiers (Vercel Hobby, Neon Free). Limits and the accepted terms risk are in `docs/vercel-deployment.md`.
-- `npm audit` advisories remain in Vitest (test only), `postcss` inside Next.js 15 and Zod 3; fixes need major upgrades.
+- `npm audit` advisories remain in Vitest and esbuild (test and tooling only), Prisma 6's config loader (`effect`), `mailparser` (test inbox) and Zod 3; fixes need major upgrades.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `try-nextjs-16`: link clicks that sometimes did nothing (Next.js 16 upgrade)
+- Next.js 15.5.29's client navigation sometimes fetched a page but never showed it. Measured with a loop that opens the review queue and clicks a review link at once: Next.js 15 lost 2 of 200 clicks; Next.js 16.5.0 lost 0 of 600.
+- Upgrade notes: `next lint` is gone (`npm run lint` is now `eslint .` with `eslint.config.mjs`, ESLint 9); `revalidateTag` needs a second argument (`{ expire: 0 }` keeps the immediate expiry); builds use Turbopack; Next.js updated `tsconfig.json`. New React hooks rules (`set-state-in-effect`, `refs`) are warnings for now: the scan, selfie, QR print and device code trip them.
+- This also clears the `postcss` advisory that came with Next.js 15.
 
 ### `fix-qa-findings`: three issues found by Claude QA
 - After an intern replied to HR's question, the request page kept "Reply needed" until reloaded: `correction-thread.tsx` only added the message locally. It now calls `router.refresh()` after a reply, so the status comes from the server again.
@@ -82,7 +86,7 @@ Last updated: 2026-12-03.
 - **The database exclusion constraint ignores open sessions.** Overlap checks involving an open session must be done in code, and only for the same date.
 - **Replace a link only after the email is sent.**
 - **Chromium's fake GPS keeps the time it was set.** Set the location after the scan starts, or the server answers `LOCATION_PRE_INTENT`.
-- **Browser tests should follow a `next/link` with `page.goto(href)`, not a click**, unless client navigation is what is being tested (see the open link bug).
+- **Browser tests should follow a `next/link` with `page.goto(href)`, not a click**, unless client navigation is what is being tested (a Next.js 15 bug lost some clicks; fixed by Next.js 16).
 - **Playwright MCP keeps Chromium's sandbox on; Playwright Test turns it off.** On Ubuntu 24.04 runners the MCP browser needs `kernel.apparmor_restrict_unprivileged_userns=0`. An empty QA report only means "clean" if the browser started.
 - **Posters signed seconds apart are near-identical.** Retrying a QR test by signing a new poster is not an independent try; vary the drawing instead.
 - **zxing-js misses large, sharp QR codes.** A crisp synthetic frame is not proof that a code is unreadable on a phone; test decoders on camera-like frames.
