@@ -51,6 +51,7 @@ const MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "You've been signed out. Sign in again, then try again.",
   NAME_MISMATCH: "The name doesn't match. Type the intern's full name exactly as shown.",
   INTERN_NOT_FOUND: "This intern no longer exists. Refresh the page.",
+  INTERN_BUSY: "The intern was using the app just now. Try deleting again.",
 };
 
 export function accountErrorMessage(status: number, body: unknown): string {

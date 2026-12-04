@@ -10,9 +10,14 @@
 import { randomUUID } from "node:crypto";
 
 import { hashPassword } from "better-auth/crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const TEST_DB_URL = process.env.TEST_DATABASE_URL?.trim();
+
+vi.mock("@/lib/mail", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/mail")>();
+  return { ...real, sendAccountChangedEmail: async () => ({ delivered: true }), sendSetupLinkEmail: async () => ({ delivered: true }) };
+});
 
 describe.skipIf(!TEST_DB_URL)("PostgreSQL intern delete", () => {
   const tag = randomUUID().slice(0, 8);
@@ -238,6 +243,35 @@ describe.skipIf(!TEST_DB_URL)("PostgreSQL intern delete", () => {
     const ownEntry = all.entries.find((entry) => entry.id === own[0]!.id);
     expect(ownEntry?.actor.name).toBe("Deleted intern");
     expect(ownEntry?.change).not.toContain("actorLabel");
+  });
+
+  it("removes the intern's email addresses from older audit rows", async () => {
+    const intern = await makeIntern("Email Intern");
+    const oldEmail = (await prisma.user.findUniqueOrThrow({ where: { id: intern.userId } })).email;
+    const newEmail = `email-intern-new-${tag}@example.test`;
+    await accounts.updateIntern({ actorId: ids.hr, targetUserId: intern.userId, email: newEmail, correlationId: randomUUID() });
+    const mentions = async () =>
+      (await prisma.auditEvent.findMany()).filter((row) =>
+        [oldEmail, newEmail].some((address) => JSON.stringify([row.beforeValues, row.afterValues]).includes(address)),
+      );
+    expect((await mentions()).length).toBeGreaterThan(0);
+
+    await accounts.deleteIntern({ actorId: ids.hr, targetUserId: intern.userId, confirmName: "Email Intern", correlationId: randomUUID() });
+
+    expect(await mentions()).toEqual([]);
+  });
+
+  it("answers a delete that races with the intern's own activity without a server error", async () => {
+    const intern = await makeIntern("Busy Intern");
+    // A row added while the delete waits for its locks must not crash it.
+    const [result] = await Promise.allSettled([
+      accounts.deleteIntern({ actorId: ids.hr, targetUserId: intern.userId, confirmName: "Busy Intern", correlationId: randomUUID() }),
+      attendance
+        .createScanIntent({ actorId: intern.userId, qrToken: inToken, correlationId: randomUUID() })
+        .catch(() => null),
+    ]);
+    if (result.status === "rejected") expect(result.reason).toMatchObject({ code: "INTERN_BUSY" });
+    else expect(await prisma.user.count({ where: { id: intern.userId } })).toBe(0);
   });
 
   it("refuses a wrong name, an HR account and an unknown id", async () => {

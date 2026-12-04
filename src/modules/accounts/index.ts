@@ -16,6 +16,7 @@ import type { AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getCachedDepartments, getCachedOfficeMetadata, invalidateDepartmentsCache } from "@/lib/db/cache";
 import { AppError } from "@/lib/http/errors";
+import { getDbErrorCode } from "@/lib/http/guard";
 import { logWarn } from "@/lib/http/logger";
 import { sendAccountChangedEmail, sendSetupLinkEmail } from "@/lib/mail";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
@@ -616,64 +617,93 @@ export async function deleteIntern(input: {
   readonly confirmName: string;
   readonly correlationId: string;
 }): Promise<{ readonly name: string }> {
-  const user = await prisma.user.findUnique({ where: { id: input.targetUserId } });
-  if (!user || user.role !== "INTERN") {
-    throw new AppError(404, "INTERN_NOT_FOUND", "Intern account not found.", false);
-  }
-  const typed = input.confirmName.trim().replace(/\s+/g, " ").toLowerCase();
-  if (typed !== user.name.trim().replace(/\s+/g, " ").toLowerCase()) {
-    throw new AppError(400, "NAME_MISMATCH", "Type the intern's full name to confirm.", false);
-  }
+  const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Lock the intern and everything new rows would point at, so a scan or
+      // correction sent during the delete waits for it instead of slipping in.
+      const [user] = await tx.$queryRaw<{ id: string; name: string; email: string; role: string; status: string }[]>`
+        SELECT id, name, email, role::text AS role, status::text AS status FROM "user" WHERE id = ${input.targetUserId}::uuid FOR UPDATE`;
+      if (!user || user.role !== "INTERN") {
+        throw new AppError(404, "INTERN_NOT_FOUND", "Intern account not found.", false);
+      }
+      if (normalize(input.confirmName) !== normalize(user.name)) {
+        throw new AppError(400, "NAME_MISMATCH", "Type the intern's full name to confirm.", false);
+      }
+      const internshipIds = (
+        await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "internship" WHERE intern_user_id = ${user.id}::uuid FOR UPDATE`
+      ).map((row) => row.id);
+      const sessionIds = (
+        await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "attendance_session" WHERE internship_id = ANY(${internshipIds}::uuid[]) FOR UPDATE`
+      ).map((row) => row.id);
+      const requestIds = (
+        await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "correction_request" WHERE internship_id = ANY(${internshipIds}::uuid[]) FOR UPDATE`
+      ).map((row) => row.id);
 
-  await prisma.$transaction(async (tx) => {
-    // Most links are ON DELETE RESTRICT, so children go before parents.
-    const internshipIds = (await tx.internship.findMany({ where: { internUserId: user.id }, select: { id: true } })).map(
-      (row) => row.id,
-    );
-    const byInternship = { internshipId: { in: internshipIds } };
-    const requestIds = (await tx.correctionRequest.findMany({ where: byInternship, select: { id: true } })).map((row) => row.id);
-    const sessionIds = (await tx.attendanceSession.findMany({ where: byInternship, select: { id: true } })).map((row) => row.id);
-    const byRequest = { correctionRequestId: { in: requestIds } };
-    const reviewIds = (await tx.hrReview.findMany({ where: byRequest, select: { id: true } })).map((row) => row.id);
+      // Most links are ON DELETE RESTRICT, so children go before parents.
+      const byInternship = { internshipId: { in: internshipIds } };
+      const byRequest = { correctionRequestId: { in: requestIds } };
+      const reviewIds = (await tx.hrReview.findMany({ where: byRequest, select: { id: true } })).map((row) => row.id);
+      const scans = await tx.attendanceScan.count({ where: byInternship });
+      await tx.attendanceRevision.deleteMany({ where: { OR: [{ sessionId: { in: sessionIds } }, { reviewId: { in: reviewIds } }] } });
+      await tx.jevAssessment.deleteMany({ where: byRequest });
+      await tx.reviewJob.deleteMany({ where: byRequest });
+      await tx.correctionComment.deleteMany({ where: byRequest });
+      await tx.hrReview.deleteMany({ where: byRequest });
+      await tx.correctionRequest.deleteMany({ where: byInternship });
+      await tx.attendanceScan.deleteMany({ where: byInternship });
+      await tx.scanIntent.deleteMany({ where: { OR: [byInternship, { actorId: user.id }] } });
+      await tx.attendanceSession.deleteMany({ where: byInternship });
+      await tx.scanReceipt.deleteMany({ where: { actorId: user.id } });
+      await tx.internshipAssignment.deleteMany({ where: byInternship });
+      await tx.internship.deleteMany({ where: { id: { in: internshipIds } } });
+      await tx.verification.deleteMany({ where: { identifier: setupIdentifier(user.id) } });
 
-    const scans = await tx.attendanceScan.count({ where: byInternship });
-    await tx.attendanceRevision.deleteMany({ where: { OR: [{ sessionId: { in: sessionIds } }, { reviewId: { in: reviewIds } }] } });
-    await tx.jevAssessment.deleteMany({ where: byRequest });
-    await tx.reviewJob.deleteMany({ where: byRequest });
-    await tx.correctionComment.deleteMany({ where: byRequest });
-    await tx.hrReview.deleteMany({ where: byRequest });
-    await tx.correctionRequest.deleteMany({ where: byInternship });
-    await tx.attendanceScan.deleteMany({ where: byInternship });
-    await tx.scanIntent.deleteMany({ where: { OR: [byInternship, { actorId: user.id }] } });
-    await tx.attendanceSession.deleteMany({ where: byInternship });
-    await tx.scanReceipt.deleteMany({ where: { actorId: user.id } });
-    await tx.internshipAssignment.deleteMany({ where: byInternship });
-    await tx.internship.deleteMany({ where: { id: { in: internshipIds } } });
-    await tx.verification.deleteMany({ where: { identifier: setupIdentifier(user.id) } });
+      // Their own audit rows lose the actor link below; keep them readable.
+      await tx.$executeRaw`
+        UPDATE "audit_event"
+        SET "after_values" = COALESCE("after_values", '{}'::jsonb) || jsonb_build_object('actorLabel', ${DELETED_INTERN_LABEL}::text)
+        WHERE "actor_id" = ${user.id}::uuid`;
+      // No email address of theirs stays in the log: drop "email" fields on rows
+      // about them (old addresses from corrections included), then blank any
+      // other copy of the current address.
+      const about = [user.id, ...internshipIds];
+      await tx.$executeRaw`
+        UPDATE "audit_event"
+        SET "before_values" = "before_values" - 'email', "after_values" = "after_values" - 'email'
+        WHERE "resource_id" = ANY(${about}::text[])`;
+      await tx.$executeRaw`
+        UPDATE "audit_event"
+        SET "before_values" = replace("before_values"::text, ${user.email}, 'deleted email')::jsonb,
+            "after_values" = replace("after_values"::text, ${user.email}, 'deleted email')::jsonb
+        WHERE strpos(COALESCE("before_values"::text, ''), ${user.email}) > 0
+           OR strpos(COALESCE("after_values"::text, ''), ${user.email}) > 0`;
 
-    // Their own audit rows lose the actor link below; keep them readable.
-    await tx.$executeRaw`
-      UPDATE "audit_event"
-      SET "after_values" = COALESCE("after_values", '{}'::jsonb) || jsonb_build_object('actorLabel', ${DELETED_INTERN_LABEL}::text)
-      WHERE "actor_id" = ${user.id}::uuid`;
+      // Sign-ins and the password go with the user (ON DELETE CASCADE).
+      await tx.user.delete({ where: { id: user.id } });
 
-    // Sign-ins and the password go with the user (ON DELETE CASCADE).
-    await tx.user.delete({ where: { id: user.id } });
-
-    await recordAuditEvent(tx, {
-      actorId: input.actorId,
-      action: "intern.deleted",
-      resourceType: "user",
-      resourceId: user.id,
-      beforeValues: { status: user.status },
-      afterValues: {
-        summary: `Deleted ${user.name} and their records (${plural(scans, "scan")}, ${plural(sessionIds.length, "session")}, ${plural(requestIds.length, "correction")})`,
-      },
-      correlationId: input.correlationId,
+      await recordAuditEvent(tx, {
+        actorId: input.actorId,
+        action: "intern.deleted",
+        resourceType: "user",
+        resourceId: user.id,
+        beforeValues: { status: user.status },
+        afterValues: {
+          summary: `Deleted ${user.name} and their records (${plural(scans, "scan")}, ${plural(sessionIds.length, "session")}, ${plural(requestIds.length, "correction")})`,
+        },
+        correlationId: input.correlationId,
+      });
+      return { name: user.name };
     });
-  });
-
-  return { name: user.name };
+  } catch (error) {
+    // A row the locks could not hold back (rare): nothing was deleted, so ask HR to retry.
+    if (getDbErrorCode(error) === "P2003") {
+      throw new AppError(409, "INTERN_BUSY", "The intern was using the app just now. Try deleting again.", true);
+    }
+    throw error;
+  }
 }
 
 export async function updateIntern(input: {
