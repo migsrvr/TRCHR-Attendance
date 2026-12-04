@@ -219,7 +219,8 @@ function PendingNotice({ report }: { report: DtrInternReportVM }) {
 export function ReportsView({ data }: { data: DtrPageVM }) {
   const { scope, report } = data;
   const subjectValue = scope.subject.kind === "intern" ? scope.subject.id : `department:${scope.subject.name}`;
-  const fallbackRange = data.exportHref.match(/from=([\d-]+)/)?.[1];
+  // The range runs past today: later days are not counted yet.
+  const soFar = !data.rangeError && scope.to > data.todayIso ? " so far" : "";
 
   return (
     <>
@@ -252,7 +253,7 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
               ))}
             </select>
           </div>
-          <PeriodFields period={scope.period} from={scope.from} to={scope.to} error={data.rangeError} />
+          <PeriodFields period={scope.period} from={scope.from} to={scope.to} todayIso={data.todayIso} error={data.rangeError} />
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-[13px] font-semibold leading-[18px]">Include</legend>
             {[
@@ -282,7 +283,7 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
                 {data.title}
               </h3>
               <p className="mt-1 text-xs leading-[18px] text-muted-foreground">{data.subtitle}</p>
-              {data.rangeError && fallbackRange ? (
+              {data.rangeError ? (
                 <p className="mt-1 text-xs font-medium leading-[18px] text-attn">
                   Showing {data.title.split(" · ").at(-1)} until the range is fixed.
                 </p>
@@ -308,7 +309,7 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
             {report.kind === "intern" ? (
               <>
                 <Stat label="Credited this period" value={formatDuration(report.creditedMinutes)} />
-                <Stat label="Days credited" value={String(report.daysCredited)} sub={`of ${report.workdays} workdays`} />
+                <Stat label="Days credited" value={String(report.daysCredited)} sub={`of ${report.workdays} workdays${soFar}`} />
                 <Stat label="Pending items" value={String(report.pending.length)} />
                 <Stat label="Remaining overall" value={formatDuration(report.remainingMinutes)} />
               </>
@@ -317,7 +318,7 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
                 <Stat label="Credited this period" value={formatDuration(report.creditedMinutes)} />
                 <Stat label="Interns" value={String(report.interns.length)} />
                 <Stat label="Pending items" value={String(report.pendingCount)} />
-                <Stat label="Workdays" value={String(report.workdays)} sub={formatRange(scope.from, scope.to).split(",")[0]} />
+                <Stat label={soFar ? "Workdays so far" : "Workdays"} value={String(report.workdays)} sub={formatRange(scope.from, scope.to).split(",")[0]} />
               </>
             )}
           </div>

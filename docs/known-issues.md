@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-03.
+Last updated: 2026-12-04.
 
 ## Open bugs
 
@@ -20,6 +20,10 @@ Last updated: 2026-12-03.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `dtr-periods`: DTR opens on this month so far
+- The DTR page opened on the last finished half-month, so HR never saw today's hours without picking dates. It now opens on "This month so far" (1st to today, office time zone). The other choices are "Whole month", "Last month" and "Custom"; the 1st–15th and 16th–end buttons are gone, and old links with them open as Custom with the same dates. Presets are worked out from today on the server (`parseDtrScope` in `src/lib/ui/dtr.ts`), so the CSV link always matches the screen.
+- "of N workdays" counted days after today. It now counts only up to today (`workdaysSoFar`) and says "so far" when the range runs past today.
 
 ### `try-nextjs-16`: link clicks that sometimes did nothing (Next.js 16 upgrade)
 - Next.js 15.5.29's client navigation sometimes fetched a page but never showed it. Measured with a loop that opens the review queue and clicks a review link at once: Next.js 15 lost 2 of 200 clicks; Next.js 16.5.0 lost 0 of 600.

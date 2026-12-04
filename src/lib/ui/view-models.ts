@@ -511,6 +511,8 @@ export interface DtrDepartmentReportVM {
 export interface DtrPageVM {
   scope: DtrScope;
   rangeError: string | null;
+  /** Today in the office time zone; presets and "so far" are worked out from it. */
+  todayIso: string;
   subjects: { value: string; label: string }[];
   title: string;
   subtitle: string;

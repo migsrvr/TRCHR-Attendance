@@ -16,7 +16,7 @@ import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { AppError } from "@/lib/http/errors";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { toCsv as toRfc4180Csv } from "@/lib/ui/csv";
-import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysBetween } from "@/lib/ui/dtr";
+import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysSoFar } from "@/lib/ui/dtr";
 import { dtrCsv } from "@/lib/ui/dtr-csv";
 import { formatClock, officeDateIso } from "@/lib/ui/format";
 import { clockToMinutes } from "@/lib/ui/timeline";
@@ -194,7 +194,7 @@ export async function buildDtrPage(
 
       const range = parsed.error ? defaultPeriod(todayIso) : { from: scope.from, to: scope.to };
       const workdayList = await getOfficeWorkdays(office?.id);
-      const workdays = workdaysBetween(range.from, range.to, workdayList);
+      const workdays = workdaysSoFar(range.from, range.to, todayIso, workdayList);
       const subtitleTail = `${policyLabel} · ${timeZone} · generated ${todayIso} ${nowClock}`;
 
       // Phase 2 (Scoped Hydration): fetch sessions & corrections ONLY for the selected intern or department.
@@ -382,6 +382,7 @@ export async function buildDtrPage(
       return {
         scope,
         rangeError: parsed.error,
+        todayIso,
         subjects: [
           ...subjectRows.map((i) => ({ value: i.intern.id, label: `${i.intern.name} · ${i.department.name}` })),
           ...deptNames.map((name) => ({ value: `department:${name}`, label: `All interns in ${name}` })),

@@ -185,8 +185,27 @@ describe("Attendance sample data", () => {
 });
 
 describe("DTR sample data", () => {
-  it("matches the canvas for Ana, Oct 1–15", async () => {
+  it("opens on this month so far, including today's open session", async () => {
     const page = await getDtrReport({});
+    expect(page.title).toBe("Ana Reyes · Oct 1–19, 2026");
+    expect(page.scope.period).toBe("month_to_date");
+    expect(page.todayIso).toBe("2026-10-19");
+    if (page.report.kind !== "intern") throw new Error("expected an intern report");
+    expect(page.report.creditedMinutes).toBe(4121 + 479);
+    expect(page.report.workdays).toBe(13);
+    expect(page.report.days.at(-1)).toMatchObject({ dateIso: "2026-10-19", state: "open" });
+  });
+
+  it("counts the whole month's workdays only up to today", async () => {
+    const page = await getDtrReport({ period: "month" });
+    expect(page.title).toBe("Ana Reyes · Oct 1–31, 2026");
+    if (page.report.kind !== "intern") throw new Error("expected an intern report");
+    expect(page.report.workdays).toBe(13);
+    expect(page.report.days.at(-1)?.dateIso).toBe("2026-10-19");
+  });
+
+  it("matches the canvas for Ana, Oct 1–15", async () => {
+    const page = await getDtrReport({ period: "custom", from: "2026-10-01", to: "2026-10-15" });
     expect(page.title).toBe("Ana Reyes · Oct 1–15, 2026");
     const report = page.report;
     if (report.kind !== "intern") throw new Error("expected an intern report");
@@ -199,7 +218,7 @@ describe("DTR sample data", () => {
   });
 
   it("can leave pending days out of the preview without changing the total", async () => {
-    const page = await getDtrReport({ options: "1", each: "1" });
+    const page = await getDtrReport({ options: "1", each: "1", period: "custom", from: "2026-10-01", to: "2026-10-15" });
     if (page.report.kind !== "intern") throw new Error("expected an intern report");
     expect(page.report.days.map((day) => day.dateIso)).not.toContain("2026-10-15");
     expect(page.report.creditedMinutes).toBe(4121);
@@ -215,7 +234,7 @@ describe("DTR sample data", () => {
   });
 
   it("totals a department from the same per-intern numbers", async () => {
-    const page = await getDtrReport({ subject: "department:Marketing" });
+    const page = await getDtrReport({ subject: "department:Marketing", period: "custom", from: "2026-10-01", to: "2026-10-15" });
     if (page.report.kind !== "department") throw new Error("expected a department report");
     expect(page.report.interns.find((intern) => intern.id === "ana-reyes")?.creditedMinutes).toBe(4121);
     expect(page.report.creditedMinutes).toBe(page.report.interns.reduce((sum, intern) => sum + intern.creditedMinutes, 0));
@@ -224,8 +243,8 @@ describe("DTR sample data", () => {
   it("falls back to the default period when a custom range is invalid", async () => {
     const page = await getDtrReport({ period: "custom", from: "2026-10-20", to: "2026-10-01" });
     expect(page.rangeError).toMatch(/before the start/);
-    expect(page.title).toContain("Oct 1–15, 2026");
-    expect(page.exportHref).toContain("from=2026-10-01");
+    expect(page.title).toContain("Oct 1–19, 2026");
+    expect(page.exportHref).toContain("period=month_to_date");
   });
 });
 
