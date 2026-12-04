@@ -180,4 +180,56 @@ test.describe("Real mode: attendance", () => {
     await expect(internPage.getByText("HR needs more information.")).toHaveCount(0);
     await internContext.close();
   });
+
+  test("HR deletes an intern with records: they are signed out and gone everywhere", async ({ page, browser }) => {
+    const intern = newIntern("Delete Test");
+    const password = "Delete-pass-2026";
+    const today = officeToday();
+    const day = previousWorkday(today);
+
+    await signInAsHr(page);
+    const internId = await createInternViaApi(page.request, intern, addDays(today, -14));
+
+    // The intern sets a password and files a correction, so they have records.
+    const internContext = await browser.newContext({ baseURL: APP_ORIGIN });
+    const internPage = await internContext.newPage();
+    await finishInternSetup(internPage, setupLinkFrom(await waitForMail(intern.email)), password);
+    await internPage.goto(`/corrections/new?date=${day}`);
+    await internPage.getByText("Scan or location failed").click();
+    await internPage.getByLabel("Time in").fill("09:00");
+    await internPage.getByLabel("Time out").fill("17:00");
+    await internPage.getByLabel("Explain what happened").fill("The scanner was down at the entrance.");
+    await internPage.getByRole("button", { name: "Send to HR" }).click();
+    await expect(internPage.getByRole("heading", { name: "Sent to HR" })).toBeVisible();
+
+    // HR deletes them from the profile; the button waits for the full name.
+    await page.goto(`/hr/interns/${internId}`);
+    await page.getByRole("button", { name: "Delete intern" }).click();
+    const dialog = page.getByRole("dialog", { name: `Delete ${intern.name}?` });
+    const confirm = dialog.getByRole("button", { name: "Delete intern" });
+    await dialog.getByLabel(/to confirm/).fill(intern.firstName);
+    await expect(confirm).toBeDisabled();
+    await dialog.getByLabel(/to confirm/).fill(intern.name);
+    await confirm.click();
+    await page.waitForURL(/\/hr\/interns\?notice=deleted$/);
+    await expect(page.getByRole("status").filter({ hasText: "Intern deleted." })).toBeVisible();
+
+    // Gone from the directory and the profile.
+    await page.goto(`/hr/interns?q=${encodeURIComponent(intern.name)}`);
+    await expect(page.getByText(intern.name)).toHaveCount(0);
+    expect((await page.request.get(`/api/v1/hr/interns/${internId}`)).status()).toBe(404);
+
+    // The intern's open page is signed out, and the password no longer works.
+    await internPage.goto("/dashboard");
+    await expect(internPage).toHaveURL(/\/sign-in/);
+    await internPage.getByLabel("Email").fill(intern.email);
+    await internPage.getByLabel("Password", { exact: true }).fill(password);
+    await internPage.getByRole("button", { name: "Sign in" }).click();
+    await expect(internPage.locator("#signin-error")).toContainText("don't match");
+    await internContext.close();
+
+    // The audit log keeps who deleted whom.
+    await page.goto(`/hr/audit?q=${encodeURIComponent(intern.name)}`);
+    await expect(page.getByText(`Deleted ${intern.name} and their records`)).toBeVisible();
+  });
 });

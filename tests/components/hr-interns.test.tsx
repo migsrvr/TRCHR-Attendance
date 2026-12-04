@@ -1,12 +1,20 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AddInternDialog } from "@/components/views/hr/add-intern-dialog";
 import { InternProfileView } from "@/components/views/hr/intern-profile-view";
 import { InternsView } from "@/components/views/hr/interns-view";
 import { getInternList, getInternProfile } from "@/lib/ui/queries/hr";
 
+// Account actions use the app router after a delete; these renders have none.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }) }));
+
 describe("InternsView", () => {
+  it("confirms a delete after HR is sent back to the list", async () => {
+    const html = renderToStaticMarkup(<InternsView data={await getInternList({})} mock notice="deleted" />);
+    expect(html).toMatch(/role="status"[^>]*>[^<]*Intern deleted/);
+  });
+
   it("shows account tabs as links with counts, the current one marked", async () => {
     const html = renderToStaticMarkup(<InternsView data={await getInternList({})} mock />);
     expect(html).toContain("Intern directory");
@@ -95,6 +103,18 @@ describe("InternProfileView", () => {
     expect(html).toMatch(/<button[^>]*border-secondary[^>]*text-secondary[^>]*>Disable account<\/button>/);
     expect(html).toContain("Sign out all devices");
     expect(html).toContain("Attendance and review history are kept.");
+  });
+
+  it("offers Delete intern behind a dialog that needs the intern's name typed", async () => {
+    const html = renderToStaticMarkup(<InternProfileView data={(await getInternProfile("ana-reyes"))!} mock />);
+    expect(html).toMatch(/<button[^>]*border-secondary[^>]*>Delete intern<\/button>/);
+    const dialog = html.slice(html.indexOf('aria-labelledby="delete-title"'));
+    expect(dialog).toContain("Delete Ana Reyes?");
+    expect(dialog).toContain("can&#x27;t be undone");
+    expect(dialog).toContain("leave all DTR reports");
+    expect(dialog).toMatch(/<label[^>]*for="delete-confirm-name"/);
+    expect(dialog).toMatch(/<input[^>]*id="delete-confirm-name"/);
+    expect(dialog).toMatch(/<button[^>]*disabled=""[^>]*>Delete intern<\/button>/);
   });
 
   it("works for an intern without detailed records", async () => {

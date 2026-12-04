@@ -36,6 +36,8 @@ export interface AccountsApi {
   resendSetupLink(internId: string): Promise<ApiResult<{ sentAtUtc: string }>>;
   signOutEverywhere(internId: string): Promise<ApiResult<{ sessionsEnded: number }>>;
   setDisabled(internId: string, disabled: boolean): Promise<ApiResult<{ status: "ACTIVE" | "PENDING" | "DISABLED" }>>;
+  /** Deletes the intern and all their records; `confirmName` must match their name. */
+  deleteIntern(internId: string, confirmName: string): Promise<ApiResult<{ name: string }>>;
 }
 
 const GENERIC = "Couldn't save. Check your connection and try again.";
@@ -47,6 +49,10 @@ const MESSAGES: Record<string, string> = {
   STALE_VERSION: "This intern's record changed. Refresh the page and try again.",
   FORBIDDEN: "Only HR can do this. Sign in with an HR account.",
   UNAUTHENTICATED: "You've been signed out. Sign in again, then try again.",
+  NAME_MISMATCH: "The name doesn't match. Type the intern's full name exactly as shown.",
+  INTERN_NOT_FOUND: "This intern no longer exists. Refresh the page.",
+  INTERN_BUSY: "The intern was using the app just now. Try deleting again.",
+  DELETE_TIMED_OUT: "Deleting took too long and nothing was removed. Try again.",
 };
 
 export function accountErrorMessage(status: number, body: unknown): string {
@@ -59,7 +65,7 @@ export function accountErrorMessage(status: number, body: unknown): string {
   return GENERIC;
 }
 
-async function send<T>(url: string, body: unknown, method: "POST" | "PATCH" = "POST"): Promise<ApiResult<T>> {
+async function send<T>(url: string, body: unknown, method: "POST" | "PATCH" | "DELETE" = "POST"): Promise<ApiResult<T>> {
   try {
     const response = await fetch(url, {
       method,
@@ -83,6 +89,7 @@ export function createHttpAccountsApi(base = "/api/v1/hr"): AccountsApi {
     resendSetupLink: (id) => send(`${intern(id)}/setup-link`, {}, "POST"),
     signOutEverywhere: (id) => send(`${intern(id)}/sessions/revoke`, {}, "POST"),
     setDisabled: (id, disabled) => send(`${intern(id)}/status`, { status: disabled ? "DISABLED" : "ACTIVE" }, "POST"),
+    deleteIntern: (id, confirmName) => send(intern(id), { confirmName }, "DELETE"),
   };
 }
 
@@ -117,6 +124,10 @@ export function createMockAccountsApi(options: { delayMs?: number } = {}): Accou
     async setDisabled(_id, disabled) {
       await wait();
       return { ok: true, value: { status: disabled ? "DISABLED" : "ACTIVE" } };
+    },
+    async deleteIntern(_id, confirmName) {
+      await wait();
+      return { ok: true, value: { name: confirmName } };
     },
   };
 }
