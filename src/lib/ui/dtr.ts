@@ -3,7 +3,11 @@
  * office time zone; date math here is calendar-only (UTC noon), never local.
  */
 
-export type DtrPeriod = "first" | "second" | "custom";
+/** Presets are worked out from today in the office time zone; custom uses From and To. */
+export type DtrPeriod = "month_to_date" | "month" | "last_month" | "custom";
+export type DtrPreset = Exclude<DtrPeriod, "custom">;
+
+export const DTR_PRESETS: readonly DtrPreset[] = ["month_to_date", "month", "last_month"];
 
 export type DtrSubject = { kind: "intern"; id: string } | { kind: "department"; name: string };
 
@@ -30,25 +34,33 @@ export function addDays(isoDate: string, days: number): string {
   return iso(value);
 }
 
-function lastDayOfMonth(year: number, month: number): number {
+export function lastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-/** The 1st–15th or 16th–last-day half of the month containing `anchorIso`. */
-export function periodRange(period: "first" | "second", anchorIso: string): { from: string; to: string } {
-  const [year, month] = anchorIso.split("-").map(Number) as [number, number];
+function monthOf(isoDate: string): { from: string; to: string } {
+  const [year, month] = isoDate.split("-").map(Number) as [number, number];
   const prefix = `${year}-${String(month).padStart(2, "0")}`;
-  return period === "first"
-    ? { from: `${prefix}-01`, to: `${prefix}-15` }
-    : { from: `${prefix}-16`, to: `${prefix}-${lastDayOfMonth(year, month)}` };
+  return { from: `${prefix}-01`, to: `${prefix}-${String(lastDayOfMonth(year, month)).padStart(2, "0")}` };
 }
 
-/** The latest half-month that has fully ended by `todayIso`, the usual DTR cutoff. */
-export function defaultPeriod(todayIso: string): { period: "first" | "second"; from: string; to: string } {
-  const day = Number(todayIso.slice(8, 10));
-  if (day > 15) return { period: "first", ...periodRange("first", todayIso) };
-  const lastMonth = addDays(`${todayIso.slice(0, 8)}01`, -1);
-  return { period: "second", ...periodRange("second", lastMonth) };
+/** The dates a preset covers on `todayIso`. */
+export function periodRange(period: DtrPreset, todayIso: string): { from: string; to: string } {
+  const month = monthOf(todayIso);
+  if (period === "month_to_date") return { from: month.from, to: todayIso };
+  if (period === "month") return month;
+  return monthOf(addDays(month.from, -1));
+}
+
+/** What HR sees on opening the report: this month up to and including today. */
+export function defaultPeriod(todayIso: string): { period: "month_to_date"; from: string; to: string } {
+  return { period: "month_to_date", ...periodRange("month_to_date", todayIso) };
+}
+
+/** Old links used the 1st–15th or 16th–end of the month in `from`. */
+function legacyHalf(half: "first" | "second", anchorIso: string): { from: string; to: string } {
+  const month = monthOf(anchorIso);
+  return half === "first" ? { from: month.from, to: `${month.from.slice(0, 8)}15` } : { from: `${month.from.slice(0, 8)}16`, to: month.to };
 }
 
 export function datesBetween(from: string, to: string): string[] {
@@ -66,6 +78,12 @@ export const isWeekend = (isoDate: string, workdays: readonly number[] = DEFAULT
 
 export function workdaysBetween(from: string, to: string, workdays: readonly number[] = DEFAULT_WORKDAYS): number {
   return datesBetween(from, to).filter((day) => !isWeekend(day, workdays)).length;
+}
+
+/** Workdays in the range that have started: days after today are not counted yet. */
+export function workdaysSoFar(from: string, to: string, todayIso: string, workdays: readonly number[] = DEFAULT_WORKDAYS): number {
+  const end = to > todayIso ? todayIso : to;
+  return end < from ? 0 : workdaysBetween(from, end, workdays);
 }
 
 export function validateRange(from: string, to: string): string | null {
@@ -112,18 +130,19 @@ export function parseDtrScope(
     includeRaw: params.raw === "1",
   };
 
-  const period = params.period === "first" || params.period === "second" || params.period === "custom" ? params.period : null;
-  if (period === "custom") {
-    const fallback = defaultPeriod(defaults.todayIso);
+  const fallback = defaultPeriod(defaults.todayIso);
+  if (params.period === "first" || params.period === "second") {
+    const anchor = params.from && ISO.test(params.from) ? params.from : defaults.todayIso;
+    return { scope: { ...base, period: "custom", ...legacyHalf(params.period, anchor) }, error: null };
+  }
+  if (params.period === "custom") {
     const from = params.from && ISO.test(params.from) ? params.from : fallback.from;
     const to = params.to && ISO.test(params.to) ? params.to : fallback.to;
-    return { scope: { ...base, period, from, to }, error: validateRange(from, to) };
+    return { scope: { ...base, period: "custom", from, to }, error: validateRange(from, to) };
   }
-  if (period) {
-    const anchor = params.from && ISO.test(params.from) ? params.from : defaults.todayIso;
-    return { scope: { ...base, period, ...periodRange(period, anchor) }, error: null };
-  }
-  return { scope: { ...base, ...defaultPeriod(defaults.todayIso) }, error: null };
+  const preset = DTR_PRESETS.find((value) => value === params.period);
+  if (preset) return { scope: { ...base, period: preset, ...periodRange(preset, defaults.todayIso) }, error: null };
+  return { scope: { ...base, ...fallback }, error: null };
 }
 
 /** The report URL for a scope (also used by the CSV export link). */
@@ -131,8 +150,10 @@ export function dtrSearch(scope: DtrScope): string {
   const search = new URLSearchParams();
   search.set("subject", scope.subject.kind === "intern" ? scope.subject.id : `department:${scope.subject.name}`);
   search.set("period", scope.period);
-  search.set("from", scope.from);
-  if (scope.period === "custom") search.set("to", scope.to);
+  if (scope.period === "custom") {
+    search.set("from", scope.from);
+    search.set("to", scope.to);
+  }
   search.set("options", "1");
   if (scope.eachSession) search.set("each", "1");
   if (scope.includePending) search.set("pending", "1");

@@ -24,7 +24,7 @@ test.describe("Real mode: attendance", () => {
     const password = "Scan-pass-2026";
 
     await signInAsHr(page);
-    await createInternViaApi(page.request, intern, officeToday());
+    const internId = await createInternViaApi(page.request, intern, officeToday());
 
     // The printed posters, as the phone camera will see them.
     const timeInCamera = path.join(cameraDir, "time-in.y4m");
@@ -60,6 +60,23 @@ test.describe("Real mode: attendance", () => {
     // HR sees the day in the attendance records.
     await page.goto(`/hr/attendance?q=${encodeURIComponent(intern.name)}`);
     await expect(page.getByText(intern.name).first()).toBeVisible();
+
+    // DTR opens on this month so far, so today's scans are already in it.
+    const today = officeToday();
+    await page.goto(`/hr/reports?subject=${internId}`);
+    await expect(page.getByRole("radio", { name: /This month so far/ })).toBeChecked();
+    const todayLabel = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(
+      new Date(`${today}T12:00:00Z`),
+    );
+    const todayRow = page.getByRole("row", { name: new RegExp(`^${todayLabel}\\b`) });
+    await expect(todayRow).toBeVisible();
+    await expect(todayRow).not.toContainText("No attendance");
+
+    // The CSV uses the same range and has today's line.
+    const exportHref = await page.getByRole("link", { name: "Export CSV" }).getAttribute("href");
+    expect(exportHref).toContain("period=month_to_date");
+    const csv = await (await page.request.get(exportHref!)).text();
+    expect(csv).toMatch(new RegExp(`^${today},`, "m"));
   });
 
   test("a poster already in view when the camera opens is read", async ({ page }, testInfo) => {

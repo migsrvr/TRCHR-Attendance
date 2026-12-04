@@ -7,7 +7,7 @@
 import { isMockModeEnabled, requirePageHr } from "@/lib/auth/session";
 import { getCachedOfficeMetadata } from "@/lib/db/cache";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
-import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysBetween } from "@/lib/ui/dtr";
+import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysSoFar } from "@/lib/ui/dtr";
 import { ATTENDANCE_DAYS, ATTENDANCE_PERIOD_LABEL, canAskForCorrection, SESSION_EXTRAS } from "@/lib/ui/fixtures/attendance";
 import { DTR_NOTES, DTR_POLICY_LABEL } from "@/lib/ui/fixtures/dtr";
 import {
@@ -442,7 +442,7 @@ export async function getDtrReport(params: Record<string, string | undefined>): 
     subject.kind === "intern" ? reportable.some((row) => row.id === subject.id) : DEPARTMENTS.includes(subject.name);
   const scope = known ? parsed.scope : { ...parsed.scope, subject: { kind: "intern" as const, id: "ana-reyes" } };
   const range = parsed.error ? defaultPeriod(SNAPSHOT_TODAY) : { from: scope.from, to: scope.to };
-  const workdays = workdaysBetween(range.from, range.to);
+  const workdays = workdaysSoFar(range.from, range.to, SNAPSHOT_TODAY);
   const subtitleTail = `${DTR_POLICY_LABEL} · Asia/Manila · preview generated today, ${SNAPSHOT_NOW}`;
 
   let report: DtrInternReportVM | DtrDepartmentReportVM;
@@ -501,6 +501,7 @@ export async function getDtrReport(params: Record<string, string | undefined>): 
   return {
     scope,
     rangeError: parsed.error,
+    todayIso: SNAPSHOT_TODAY,
     subjects: [
       ...reportable.map((row) => ({ value: row.id, label: `${row.name} · ${row.department}` })),
       ...DEPARTMENTS.map((name) => ({ value: `department:${name}`, label: `All interns in ${name}` })),

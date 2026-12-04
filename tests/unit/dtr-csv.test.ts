@@ -5,7 +5,7 @@ import { getDtrReport } from "@/lib/ui/queries/hr";
 
 describe("DTR CSV", () => {
   it("has one line per session, marks pending, and ends with the total", async () => {
-    const rows = dtrCsvRows(await getDtrReport({}));
+    const rows = dtrCsvRows(await getDtrReport({ period: "custom", from: "2026-10-01", to: "2026-10-15" }));
     expect(rows[0]).toEqual(["Date", "Day", "Time in", "Time out", "Credited", "Credited minutes", "Status", "Notes"]);
     const oct6 = rows.filter((row) => row[0] === "2026-10-06");
     expect(oct6.map((row) => [row[2], row[3], row[4]])).toEqual([
@@ -26,7 +26,7 @@ describe("DTR CSV", () => {
   });
 
   it("exports a department summary and names the file", async () => {
-    const page = await getDtrReport({ subject: "department:Marketing" });
+    const page = await getDtrReport({ subject: "department:Marketing", period: "custom", from: "2026-10-01", to: "2026-10-15" });
     expect(dtrCsvRows(page)[0]![0]).toBe("Intern");
     expect(dtrFilename(page)).toBe("dtr-marketing-2026-10-01-to-2026-10-15.csv");
     expect(dtrCsv(page).endsWith("\r\n")).toBe(true);

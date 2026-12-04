@@ -1,24 +1,48 @@
 import { describe, expect, it } from "vitest";
 
 import { toCsv } from "@/lib/ui/csv";
-import { defaultPeriod, formatRange, parseDtrScope, periodRange, validateRange, workdaysBetween } from "@/lib/ui/dtr";
+import {
+  defaultPeriod,
+  dtrSearch,
+  formatRange,
+  lastDayOfMonth,
+  parseDtrScope,
+  periodRange,
+  validateRange,
+  workdaysBetween,
+  workdaysSoFar,
+} from "@/lib/ui/dtr";
 
 describe("DTR periods", () => {
-  it("splits a month at the 15th, ending on the month's last day", () => {
-    expect(periodRange("first", "2026-10-19")).toEqual({ from: "2026-10-01", to: "2026-10-15" });
-    expect(periodRange("second", "2026-10-03")).toEqual({ from: "2026-10-16", to: "2026-10-31" });
-    expect(periodRange("second", "2028-02-10")).toEqual({ from: "2028-02-16", to: "2028-02-29" });
+  it("covers this month so far, the whole month and last month", () => {
+    expect(periodRange("month_to_date", "2026-12-04")).toEqual({ from: "2026-12-01", to: "2026-12-04" });
+    expect(periodRange("month", "2026-12-04")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(periodRange("last_month", "2026-12-04")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
   });
 
-  it("defaults to the latest finished half-month", () => {
-    expect(defaultPeriod("2026-10-19")).toEqual({ period: "first", from: "2026-10-01", to: "2026-10-15" });
-    expect(defaultPeriod("2026-10-15")).toEqual({ period: "second", from: "2026-09-16", to: "2026-09-30" });
-    expect(defaultPeriod("2027-01-05")).toEqual({ period: "second", from: "2026-12-16", to: "2026-12-31" });
+  it("handles month ends, leap years and January", () => {
+    expect(periodRange("month", "2028-02-10")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(periodRange("last_month", "2028-03-31")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+    expect(periodRange("last_month", "2027-01-05")).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+    expect(periodRange("month_to_date", "2026-10-01")).toEqual({ from: "2026-10-01", to: "2026-10-01" });
+    expect(lastDayOfMonth(2026, 4)).toBe(30);
+  });
+
+  it("defaults to this month so far, so today is included", () => {
+    expect(defaultPeriod("2026-10-19")).toEqual({ period: "month_to_date", from: "2026-10-01", to: "2026-10-19" });
+    expect(defaultPeriod("2027-01-01")).toEqual({ period: "month_to_date", from: "2027-01-01", to: "2027-01-01" });
   });
 
   it("counts Monday to Friday", () => {
     expect(workdaysBetween("2026-10-01", "2026-10-15")).toBe(11);
     expect(workdaysBetween("2026-10-17", "2026-10-18")).toBe(0);
+  });
+
+  it("counts workdays only up to today", () => {
+    expect(workdaysSoFar("2026-10-01", "2026-10-31", "2026-10-15")).toBe(11);
+    expect(workdaysSoFar("2026-09-01", "2026-09-30", "2026-10-15")).toBe(22);
+    expect(workdaysSoFar("2026-11-01", "2026-11-30", "2026-10-15")).toBe(0);
+    expect(workdaysSoFar("2026-10-01", "2026-10-31", "2026-10-15", [1, 2, 3, 4, 5, 6])).toBe(13);
   });
 
   it("rejects reversed or overly long ranges", () => {
@@ -41,9 +65,9 @@ describe("parseDtrScope", () => {
     expect(parseDtrScope({}, defaults)).toEqual({
       scope: {
         subject: { kind: "intern", id: "ana-reyes" },
-        period: "first",
+        period: "month_to_date",
         from: "2026-10-01",
-        to: "2026-10-15",
+        to: "2026-10-19",
         eachSession: true,
         includePending: true,
         includeRaw: false,
@@ -52,15 +76,34 @@ describe("parseDtrScope", () => {
     });
   });
 
-  it("reads a department, a named half and unchecked options", () => {
-    const { scope } = parseDtrScope({ subject: "department:Marketing", period: "second", from: "2026-10-05", options: "1", raw: "1" }, defaults);
+  it("reads a department, a preset and unchecked options", () => {
+    const { scope } = parseDtrScope({ subject: "department:Marketing", period: "last_month", options: "1", raw: "1" }, defaults);
     expect(scope).toMatchObject({
       subject: { kind: "department", name: "Marketing" },
-      from: "2026-10-16",
-      to: "2026-10-31",
+      period: "last_month",
+      from: "2026-09-01",
+      to: "2026-09-30",
       eachSession: false,
       includePending: false,
       includeRaw: true,
+    });
+  });
+
+  it("works out presets from today, not from the dates in the address", () => {
+    const { scope } = parseDtrScope({ period: "month", from: "2026-03-01", to: "2026-03-31" }, defaults);
+    expect(scope).toMatchObject({ period: "month", from: "2026-10-01", to: "2026-10-31" });
+  });
+
+  it("opens old half-month links as a custom range with the same dates", () => {
+    expect(parseDtrScope({ period: "first", from: "2026-09-20" }, defaults).scope).toMatchObject({
+      period: "custom",
+      from: "2026-09-01",
+      to: "2026-09-15",
+    });
+    expect(parseDtrScope({ period: "second", from: "2028-02-03" }, defaults).scope).toMatchObject({
+      period: "custom",
+      from: "2028-02-16",
+      to: "2028-02-29",
     });
   });
 
@@ -68,6 +111,15 @@ describe("parseDtrScope", () => {
     const { scope, error } = parseDtrScope({ period: "custom", from: "2026-10-20", to: "2026-10-01" }, defaults);
     expect(scope.period).toBe("custom");
     expect(error).toMatch(/after/);
+  });
+
+  it("links presets without dates and custom ranges with both", () => {
+    const preset = dtrSearch(parseDtrScope({ period: "last_month" }, defaults).scope);
+    expect(preset).toContain("period=last_month");
+    expect(preset).not.toContain("from=");
+    const custom = dtrSearch(parseDtrScope({ period: "custom", from: "2026-10-02", to: "2026-10-09" }, defaults).scope);
+    expect(custom).toContain("from=2026-10-02");
+    expect(custom).toContain("to=2026-10-09");
   });
 });
 
