@@ -666,20 +666,16 @@ export async function deleteIntern(input: {
         UPDATE "audit_event"
         SET "after_values" = COALESCE("after_values", '{}'::jsonb) || jsonb_build_object('actorLabel', ${DELETED_INTERN_LABEL}::text)
         WHERE "actor_id" = ${user.id}::uuid`;
-      // No email address of theirs stays in the log: drop "email" fields on rows
-      // about them (old addresses from corrections included), then blank any
-      // other copy of the current address.
+      // No email address of theirs stays in the log. Only rows about them or by
+      // them are touched: drop "email" fields (old addresses from corrections
+      // included), then blank any value that is exactly their address.
       const about = [user.id, ...internshipIds];
+      const quoted = JSON.stringify(user.email);
       await tx.$executeRaw`
         UPDATE "audit_event"
-        SET "before_values" = "before_values" - 'email', "after_values" = "after_values" - 'email'
-        WHERE "resource_id" = ANY(${about}::text[])`;
-      await tx.$executeRaw`
-        UPDATE "audit_event"
-        SET "before_values" = replace("before_values"::text, ${user.email}, 'deleted email')::jsonb,
-            "after_values" = replace("after_values"::text, ${user.email}, 'deleted email')::jsonb
-        WHERE strpos(COALESCE("before_values"::text, ''), ${user.email}) > 0
-           OR strpos(COALESCE("after_values"::text, ''), ${user.email}) > 0`;
+        SET "before_values" = replace(("before_values" - 'email')::text, ${quoted}, '"deleted email"')::jsonb,
+            "after_values" = replace(("after_values" - 'email')::text, ${quoted}, '"deleted email"')::jsonb
+        WHERE "resource_id" = ANY(${about}::text[]) OR "actor_id" = ${user.id}::uuid`;
 
       // Sign-ins and the password go with the user (ON DELETE CASCADE).
       await tx.user.delete({ where: { id: user.id } });
@@ -696,11 +692,17 @@ export async function deleteIntern(input: {
         correlationId: input.correlationId,
       });
       return { name: user.name };
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
   } catch (error) {
     // A row the locks could not hold back (rare): nothing was deleted, so ask HR to retry.
-    if (getDbErrorCode(error) === "P2003") {
+    const code = getDbErrorCode(error);
+    // P2003 from Prisma, 23503 (foreign key violation) from PostgreSQL itself.
+    if (code === "P2003" || code === "23503") {
       throw new AppError(409, "INTERN_BUSY", "The intern was using the app just now. Try deleting again.", true);
+    }
+    // P2028: the transaction ran past its time limit; nothing was deleted.
+    if (code === "P2028") {
+      throw new AppError(503, "DELETE_TIMED_OUT", "Deleting took too long and nothing was removed. Try again.", true);
     }
     throw error;
   }

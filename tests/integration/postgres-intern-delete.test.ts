@@ -256,9 +256,25 @@ describe.skipIf(!TEST_DB_URL)("PostgreSQL intern delete", () => {
       );
     expect((await mentions()).length).toBeGreaterThan(0);
 
+    // Someone else's row holding a longer address that contains this one must stay as it was.
+    const other = await prisma.auditEvent.create({
+      data: {
+        action: "account.intern_identity_updated",
+        resourceType: "user",
+        resourceId: randomUUID(),
+        afterValues: { email: `d${newEmail}`, summary: "Someone else" },
+        correlationId: randomUUID(),
+      },
+    });
+
     await accounts.deleteIntern({ actorId: ids.hr, targetUserId: intern.userId, confirmName: "Email Intern", correlationId: randomUUID() });
 
-    expect(await mentions()).toEqual([]);
+    // Only the other person's row still contains the text.
+    expect((await mentions()).map((row) => row.id)).toEqual([other.id]);
+    expect((await prisma.auditEvent.findUniqueOrThrow({ where: { id: other.id } })).afterValues).toEqual({
+      email: `d${newEmail}`,
+      summary: "Someone else",
+    });
   });
 
   it("answers a delete that races with the intern's own activity without a server error", async () => {

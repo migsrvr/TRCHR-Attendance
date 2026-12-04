@@ -52,6 +52,7 @@ const MESSAGES: Record<string, string> = {
   NAME_MISMATCH: "The name doesn't match. Type the intern's full name exactly as shown.",
   INTERN_NOT_FOUND: "This intern no longer exists. Refresh the page.",
   INTERN_BUSY: "The intern was using the app just now. Try deleting again.",
+  DELETE_TIMED_OUT: "Deleting took too long and nothing was removed. Try again.",
 };
 
 export function accountErrorMessage(status: number, body: unknown): string {
