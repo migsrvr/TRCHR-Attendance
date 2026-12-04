@@ -165,7 +165,9 @@ export function scanReducer(state: ScanState, event: ScanEvent): ScanState {
       return state.status === "blocked" ? initialScanState(state.expected) : state;
 
     case "decoded":
-      return state.status === "ready"
+      // A code can arrive before "camera-ready" when the poster is in view on the
+      // first frame. The decoder stops after one read, so it must not be dropped.
+      return state.status === "ready" || state.status === "starting"
         ? {
             status: "checking",
             expected: state.expected,

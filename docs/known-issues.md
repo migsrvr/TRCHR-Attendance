@@ -9,7 +9,6 @@ Last updated: 2026-12-03.
 | Bug | Where | Impact | Notes |
 | --- | --- | --- | --- |
 | Some QR posters cannot be read from a still image | `@zxing/browser` decoding; tokens signed in `src/lib/qr/signer.ts` | A printed poster may fail for every intern | In a synthetic test, about 20–30% of freshly signed tokens were unreadable when the frame never changes. Real phones (moving image) are probably better; not measured. Workaround: scan each printed poster with a phone and reprint any that fail (each print signs a new token). Fix ideas: shorter token, the native `BarcodeDetector` where available, or another decoder. |
-| A code read on the camera's first frame is lost | `src/lib/ui/scan-state.ts` handles `decoded` only once the camera is ready | Preview stays black if the phone already points at the poster when the scan screen opens | Test kept as `test.fixme` in `tests/e2e-real/attendance.spec.ts`. |
 | Invites record "link sent" even when the email fails | `createIntern` / `inviteHrUser` in `src/modules/accounts/index.ts` | HR sees a link as sent that nobody received | Resends and reset links are already fixed (see `sendReplacementSetupLink`). Re-adding a pending intern also deletes the old link before sending. |
 | A completed reset is audited as "completed password setup" | `redeemSetupToken` | Audit wording only | |
 | Sign-in page says "Ask HR for a new setup link" | `src/components/views/auth/sign-in-form.tsx` | Wording only | |
@@ -27,6 +26,9 @@ Last updated: 2026-12-03.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix-scan-first-frame`: a poster read on the camera's first frame was lost
+- `scanReducer` accepted `decoded` only once the camera was `ready`. If the phone already pointed at the poster, the decoder read it first, the code was dropped and the decoder (one read only) stopped, leaving a black preview. A decode while `starting` now goes straight to checking; the late `camera-ready` is ignored. The real-mode test is no longer `test.fixme`.
 
 ### `fix-real-mode-review-test`: flaky correction test
 - The real-mode correction test timed out on `main` because HR's click on the review link never navigated (Next.js bug above). The test now checks the link's address and opens it with a full page load. App code unchanged.

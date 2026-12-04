@@ -58,9 +58,17 @@ describe("checking", () => {
     expect(scanReducer(decoded, { type: "decoded", token: "TR-OUT", requestKey: "k2" })).toBe(decoded);
   });
 
-  it("ignores a decode before the camera is ready", () => {
-    const starting = initialScanState("TIME_IN");
-    expect(scanReducer(starting, { type: "decoded", token: "TR-IN", requestKey: "k1" })).toBe(starting);
+  it("uses a code read on the camera's first frame, before it reports ready", () => {
+    // The decoder stops after one read, so dropping it would leave the scanner stuck.
+    const early = scanReducer(initialScanState("TIME_IN"), { type: "decoded", token: "TR-IN", requestKey: "k1" });
+    expect(early).toMatchObject({ status: "checking", step: "intent", requestKey: "k1", token: "TR-IN" });
+    // The camera's late "ready" must not undo the check.
+    expect(scanReducer(early, { type: "camera-ready" })).toBe(early);
+  });
+
+  it("ignores a decode on a blocked camera", () => {
+    const blocked = scanReducer(initialScanState("TIME_IN"), { type: "camera-error", reason: "camera-denied" });
+    expect(scanReducer(blocked, { type: "decoded", token: "TR-IN", requestKey: "k1" })).toBe(blocked);
   });
 
   it("takes the selfie before reading the location, so a slow selfie can't stale the fix", () => {

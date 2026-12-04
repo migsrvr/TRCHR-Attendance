@@ -63,7 +63,6 @@ test.describe("Real mode: attendance", () => {
   });
 
   test("a poster already in view when the camera opens is read", async ({ page }, testInfo) => {
-    test.fixme(true, "App bug: a QR decoded before the camera reports ready is dropped and the scanner stops (scan-state ignores 'decoded' while 'starting').");
     const intern = newIntern("Instant Scan");
 
     await signInAsHr(page);
