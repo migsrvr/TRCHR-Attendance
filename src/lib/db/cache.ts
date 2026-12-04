@@ -2,7 +2,7 @@
  * Tier 1 Cross-Request Metadata Cache (Office config, active policy, departments).
  *
  * Uses Next.js `unstable_cache` with short TTL (60s) and explicit tag
- * revalidation on HR mutations so navigation across HR pages does not repeat
+ * revalidation on HR mutations (expire: 0, so edits show at once) so navigation across HR pages does not repeat
  * identical `office` and `department` round-trips to remote Neon PostgreSQL.
  *
  * Automatically bypasses Next.js incremental cache inside Vitest (`NODE_ENV=test`)
@@ -130,7 +130,7 @@ export const getCachedDepartments = cache(async (): Promise<readonly CachedDepar
 export function invalidateOfficeCache(): void {
   if (process.env.NODE_ENV === "test") return;
   try {
-    revalidateTag(OFFICE_CACHE_TAG);
+    revalidateTag(OFFICE_CACHE_TAG, { expire: 0 });
   } catch {
     // Safe no-op outside Next.js request/action context (e.g. CLI scripts)
   }
@@ -139,7 +139,7 @@ export function invalidateOfficeCache(): void {
 export function invalidateDepartmentsCache(): void {
   if (process.env.NODE_ENV === "test") return;
   try {
-    revalidateTag(DEPARTMENTS_CACHE_TAG);
+    revalidateTag(DEPARTMENTS_CACHE_TAG, { expire: 0 });
   } catch {
     // Safe no-op outside Next.js request/action context
   }

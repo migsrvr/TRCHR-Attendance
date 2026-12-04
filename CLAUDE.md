@@ -1,6 +1,6 @@
 # TRCHR: notes for coding agents
 
-Intern attendance app for Top Realty: QR scan with selfie and location, hour credit, corrections, HR reviews and reports. Next.js 15 (App Router), React 19, TypeScript, Prisma 6 on PostgreSQL, Better Auth, nodemailer, Vitest, Playwright.
+Intern attendance app for Top Realty: QR scan with selfie and location, hour credit, corrections, HR reviews and reports. Next.js 16 (App Router), React 19, TypeScript, Prisma 6 on PostgreSQL, Better Auth, nodemailer, Vitest, Playwright.
 
 ## Read first
 

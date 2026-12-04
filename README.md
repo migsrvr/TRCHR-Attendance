@@ -28,7 +28,7 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 
 | Layer | Technology |
 | --- | --- |
-| Framework | Next.js 15 (App Router, React 19, TypeScript) |
+| Framework | Next.js 16 (App Router, React 19, TypeScript) |
 | Styling | Tailwind CSS 3, Lucide Icons |
 | Auth | Better Auth (`prismaAdapter`, UUIDs, live DB session/status checks) |
 | Database | PostgreSQL 16+ (`btree_gist` exclusion constraints) + Prisma 6 |
@@ -84,7 +84,7 @@ Open:
 | `npm run dev:phone` | Start HTTPS dev server on `0.0.0.0` for testing camera/GPS on physical phones |
 | `npm run build` | Build production Next.js bundle |
 | `npm run typecheck` | Run TypeScript strict type-checking (`tsc --noEmit`) |
-| `npm run lint` | Run ESLint (`next lint`) |
+| `npm run lint` | Run ESLint (`eslint .`, config in `eslint.config.mjs`) |
 | `npm test` | Run all Vitest unit & SSR component tests |
 | `npm run test:e2e` | Run Playwright Chromium E2E tests (auth, mobile intern, desktop HR) |
 | `npm run test:integration` | Database tests (needs a throwaway `TEST_DATABASE_URL`) |
