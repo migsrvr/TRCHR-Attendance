@@ -43,3 +43,6 @@ __pycache__/
 playwright-report/
 test-results/
 blob-report/
+
+# Copied from node_modules by scripts/copy-zxing-wasm.mjs
+/public/vendor/

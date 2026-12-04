@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-zxing-wasm.mjs",
     "dev": "next dev",
     "dev:phone": "next dev --experimental-https --hostname 0.0.0.0",
+    "prebuild": "node scripts/copy-zxing-wasm.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
@@ -19,7 +21,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate && node scripts/copy-zxing-wasm.mjs",
     "worker": "tsx src/worker/index.ts"
   },
   "dependencies": {
@@ -34,7 +36,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^2.5.4",
-    "zod": "^3.23.0"
+    "zod": "^3.23.0",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
