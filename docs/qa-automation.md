@@ -60,7 +60,11 @@ server for up to 80 turns, following `.github/claude/qa-charter.md`. It writes
 `qa-output/findings.json` and `summary.md` (artifact `claude-qa-findings`, kept
 30 days). A second job runs `scripts/qa/file-qa-issues.ts`, which opens at most
 5 issues per night labelled `qa-bot`, skipping any finding already filed (open
-or closed). Anthropic does not document Playwright MCP inside Actions, so
+or closed). Playwright MCP keeps Chromium's sandbox on, so the job first
+allows unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=0`,
+blocked by default on Ubuntu 24.04), then checks that Chromium starts with its
+sandbox and opens the app. If that check fails, or Claude writes
+`qa-output/blocked.md`, the job fails and no issues are filed. Anthropic does not document Playwright MCP inside Actions, so
 treat this layer as a trial: if it cannot drive the browser, turn it off, or
 change the prompt to have Claude read the latest test results and propose new
 Playwright tests instead.

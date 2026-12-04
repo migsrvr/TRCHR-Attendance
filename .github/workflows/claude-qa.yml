@@ -40,7 +40,7 @@ jobs:
       HAS_CLAUDE_CREDENTIAL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
       E2E_REAL_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/trchr_qa?schema=public
     outputs:
-      explored: ${{ steps.explore.outcome }}
+      explored: ${{ steps.report.outcome }}
     steps:
       - name: Note the missing credential
         if: env.HAS_CLAUDE_CREDENTIAL != 'true'
@@ -57,6 +57,20 @@ jobs:
         run: npm ci
       - if: env.HAS_CLAUDE_CREDENTIAL == 'true'
         run: npx playwright install --with-deps chromium
+
+      # Playwright MCP keeps Chromium's sandbox on (Playwright Test turns it
+      # off), and Ubuntu 24.04 blocks the unprivileged user namespaces it needs
+      # ("No usable sandbox!"). Allow them for this job only; the same command
+      # is used in Playwright's own CI (microsoft/playwright tests_primary.yml)
+      # and suggested in actions/runner-images#10443.
+      - name: Allow Chromium's sandbox
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          else
+            echo "No AppArmor user namespace restriction on this runner."
+          fi
 
       # Builds the app and leaves sample interns, scans and an approved
       # correction in the database. Its pass or fail is reported by CI, not here.
@@ -97,6 +111,34 @@ jobs:
             require("fs").writeFileSync(`${process.env.RUNNER_TEMP}/mcp.json`, JSON.stringify(config, null, 2));
           '
 
+      # Fails the job before Claude starts if the browser cannot open the app
+      # with its sandbox on, so a blocked run never looks like a clean one.
+      - name: Check the browser starts
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        run: |
+          node -e '
+            const { chromium } = require("@playwright/test");
+            (async () => {
+              const browser = await chromium.launch({
+                executablePath: chromium.executablePath(),
+                chromiumSandbox: true,
+                headless: true,
+              });
+              const page = await browser.newPage();
+              const response = await page.goto("http://127.0.0.1:3200/sign-in");
+              if (!response || !response.ok()) throw new Error(`sign-in page answered ${response && response.status()}`);
+              await browser.close();
+              console.log("Chromium started with its sandbox and opened the app.");
+            })().catch((error) => {
+              console.error(error);
+              process.exit(1);
+            });
+          ' || {
+            echo "::error::Claude QA blocked: Chromium could not start with its sandbox or could not open the app. Nothing was explored."
+            echo "**Claude QA blocked:** the browser could not start or open the app, so nothing was explored. See the step log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+
       - name: Explore
         id: explore
         if: env.HAS_CLAUDE_CREDENTIAL == 'true'
@@ -111,11 +153,30 @@ jobs:
             The HR password for this throwaway copy is E2e-only-hr-password.
             Use the Playwright MCP browser tools to test. Write your report to
             qa-output/findings.json and qa-output/summary.md before you run out of turns.
+            If the browser tools cannot open the app, write the exact error to
+            qa-output/blocked.md instead of findings.json and stop.
           claude_args: |
             --mcp-config ${{ runner.temp }}/mcp.json
             --max-turns 80
             --allowedTools "mcp__playwright,Write(qa-output/**),Edit(qa-output/**)"
             --disallowedTools "Bash(git push:*)"
+
+      # Claude's step passes even when its browser failed; this one does not.
+      - name: Check the report
+        id: report
+        if: env.HAS_CLAUDE_CREDENTIAL == 'true'
+        run: |
+          if [ -e qa-output/blocked.md ]; then
+            echo "::error::Claude QA blocked: the browser tools failed during the run. See qa-output/blocked.md in the artifact."
+            echo "**Claude QA blocked:** the browser tools failed, so the run is incomplete. See \`qa-output/blocked.md\` in the artifact." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ ! -e qa-output/findings.json ]; then
+            echo "::error::Claude QA wrote no findings.json; the run did not finish."
+            echo "**Claude QA incomplete:** no \`findings.json\` was written." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Claude QA finished; findings are in the claude-qa-findings artifact." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload findings
         if: always() && env.HAS_CLAUDE_CREDENTIAL == 'true'

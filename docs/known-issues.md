@@ -23,6 +23,9 @@ Last updated: 2026-12-03.
 
 ## Fixed
 
+### `fix-claude-qa-sandbox`: Claude QA could not start its browser
+- Nightly Claude QA could not start its browser ("No usable sandbox!": Ubuntu 24.04 runners block unprivileged user namespaces) and still passed with an empty findings list. The job now sets `kernel.apparmor_restrict_unprivileged_userns=0` (sandbox stays on), checks Chromium starts before Claude runs, and fails if the browser is blocked.
+
 ### `fix-timeline-hours`: timelines always showed 08:00–19:00
 - `src/lib/db/cache.ts` read `workStart`/`workEnd`, which policies never store. It now reads the published policy's first work window with `policyToUiRules`, the same converter as the policy screen, and falls back to 08:00–19:00 only when no policy is published or it cannot be read.
 
@@ -37,7 +40,7 @@ Last updated: 2026-12-03.
 ### PR #11: a poster read on the camera's first frame was lost
 - `scanReducer` accepted `decoded` only once the camera was `ready`. If the phone already pointed at the poster, the decoder read it first, the code was dropped and the decoder (one read only) stopped, leaving a black preview. A decode while `starting` now goes straight to checking; the late `camera-ready` is ignored. The real-mode test is no longer `test.fixme`.
 
-### `fix-real-mode-review-test`: flaky correction test
+### PR #6: flaky correction test (`fix-real-mode-review-test`)
 - The real-mode correction test timed out on `main` because HR's click on the review link never navigated (Next.js bug above). The test now checks the link's address and opens it with a full page load. App code unchanged.
 
 ### PR #5: automated QA (`qa-automation`)
@@ -72,5 +75,6 @@ Last updated: 2026-12-03.
 - **Replace a link only after the email is sent.**
 - **Chromium's fake GPS keeps the time it was set.** Set the location after the scan starts, or the server answers `LOCATION_PRE_INTENT`.
 - **Browser tests should follow a `next/link` with `page.goto(href)`, not a click**, unless client navigation is what is being tested (see the open link bug).
+- **Playwright MCP keeps Chromium's sandbox on; Playwright Test turns it off.** On Ubuntu 24.04 runners the MCP browser needs `kernel.apparmor_restrict_unprivileged_userns=0`. An empty QA report only means "clean" if the browser started.
 - **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
 - **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.
