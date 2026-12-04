@@ -89,9 +89,10 @@ function InternRow({ row, mock }: { row: InternListRowVM; mock: boolean }) {
       <td className={cn(TD, "whitespace-nowrap font-mono text-xs", muted && "text-muted-foreground")}>{dateRange(row)}</td>
       <td className={TD}>
         <StatusMark kind={row.status} audience="hr" />
-        {pending && row.setupLinkSentIso ? (
+        {pending ? (
           <div className="mt-0.5 text-xs text-muted-foreground">
-            Link sent {formatShortDate(row.setupLinkSentIso)} · <ResendLinkButton internId={row.id} mock={mock} />
+            {row.setupLinkSentIso ? `Link sent ${formatShortDate(row.setupLinkSentIso)}` : "Link not sent"} ·{" "}
+            <ResendLinkButton internId={row.id} mock={mock} />
           </div>
         ) : null}
         {muted ? <div className="mt-0.5 text-xs text-muted-foreground">Records kept</div> : null}

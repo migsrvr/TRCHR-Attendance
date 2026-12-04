@@ -134,11 +134,11 @@ export function SignInForm({ mock, next, passwordSaved }: { mock: boolean; next?
       </Button>
 
       <p className="mt-2 text-[13px] leading-[19px] text-muted-foreground md:hidden">
-        Staying signed in means each day is just one scan. Forgot your password? Ask HR for a new setup link.
+        Staying signed in means each day is just one scan. Forgot your password? Ask HR to send you a password reset link.
       </p>
       <div className="hidden flex-col gap-4 border-t border-border pt-4 md:flex">
         <p className="text-[13px] leading-[19px] text-muted-foreground">
-          Forgot your password? HR can send you a new setup link. There&apos;s no public sign-up: HR creates every account.
+          Forgot your password? Ask HR to send you a password reset link. There&apos;s no public sign-up: HR creates every account.
         </p>
         <p className="text-xs leading-[18px] text-muted-foreground">Interns: sign in on your phone, then scan at the office entrance.</p>
       </div>

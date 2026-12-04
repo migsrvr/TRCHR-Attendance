@@ -149,6 +149,22 @@ async function sendReplacementSetupLink(input: {
   return sentAt;
 }
 
+/**
+ * The link for a new invite, sent the same way as a replacement. Returns when
+ * it went out, or null when the email failed (nothing is then recorded as sent).
+ */
+async function sendInviteSetupLink(input: {
+  readonly userId: string;
+  readonly send: (link: { readonly setupUrl: string; readonly expiresAt: Date }) => Promise<unknown>;
+}): Promise<Date | null> {
+  try {
+    return await sendReplacementSetupLink({ ...input, onSent: async () => {} });
+  } catch (error) {
+    if (error instanceof AppError && error.code === "MAIL_DELIVERY_FAILED") return null;
+    throw error;
+  }
+}
+
 function mapReasonCategory(category: CorrectionReasonCategory): CorrectionReason {
   switch (category) {
     case "MISSED_CLOCK_IN":
@@ -203,10 +219,6 @@ export async function provisionIntern(input: ProvisionInternInput): Promise<Prov
     };
   }
 
-  const rawToken = createRawSetupToken();
-  const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + SETUP_TOKEN_TTL_MS);
-
   const txResult = await prisma.$transaction(async (tx) => {
     const department = input.departmentId
       ? await tx.department.findUnique({ where: { id: input.departmentId } })
@@ -240,9 +252,10 @@ export async function provisionIntern(input: ProvisionInternInput): Promise<Prov
       if (existingUser.status !== "PENDING" || existingUser.internships.length > 0) {
         throw new AppError(409, "EMAIL_TAKEN", "That email already has an account.", false);
       }
+      // Their older link keeps working until the new email has gone out.
       const updatedUser = await tx.user.update({
         where: { id: existingUser.id },
-        data: { name: trimmedName, setupLinkSentAtUtc: new Date() },
+        data: { name: trimmedName },
       });
       userId = updatedUser.id;
     } else {
@@ -253,7 +266,6 @@ export async function provisionIntern(input: ProvisionInternInput): Promise<Prov
           role: "INTERN",
           status: "PENDING",
           emailVerified: false,
-          setupLinkSentAtUtc: new Date(),
         },
       });
       userId = createdUser.id;
@@ -284,15 +296,6 @@ export async function provisionIntern(input: ProvisionInternInput): Promise<Prov
       },
     });
 
-    await tx.verification.deleteMany({ where: { identifier: setupIdentifier(userId) } });
-    await tx.verification.create({
-      data: {
-        identifier: setupIdentifier(userId),
-        value: tokenHash,
-        expiresAt,
-      },
-    });
-
     await recordAuditEvent(tx, {
       actorId: input.actorId,
       action: "account.intern_provisioned",
@@ -318,23 +321,24 @@ export async function provisionIntern(input: ProvisionInternInput): Promise<Prov
   });
 
   // Deliver email outside database transaction so SMTP latency never holds DB locks
-  const setupUrl = buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`);
-  const emailSent = await delivered(() =>
-    sendSetupLinkEmail({
-      to: normalizedEmail,
-      firstName: trimmedName.split(/\s+/)[0] || trimmedName,
-      role: "INTERN",
-      setupUrl,
-      expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
-    }),
-  );
+  const sentAt = await sendInviteSetupLink({
+    userId: txResult.userId,
+    send: ({ setupUrl, expiresAt }) =>
+      sendSetupLinkEmail({
+        to: normalizedEmail,
+        firstName: trimmedName.split(/\s+/)[0] || trimmedName,
+        role: "INTERN",
+        setupUrl,
+        expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
+      }),
+  });
 
   return {
     id: txResult.userId,
     userId: txResult.userId,
     internshipId: txResult.internshipId,
     status: "PENDING",
-    emailSent,
+    emailSent: sentAt !== null,
   };
 }
 
@@ -456,16 +460,18 @@ export async function redeemSetupToken(input: {
     // A new password ends sessions opened with the old one.
     await tx.session.deleteMany({ where: { userId: user.id } });
 
+    // Same signal as the link's wording: an active account was reset, a pending one set up.
+    const isReset = user.status === "ACTIVE";
     await recordAuditEvent(tx, {
       actorId: user.id,
-      action: "account.activated",
+      action: isReset ? "account.password_changed" : "account.activated",
       resourceType: "user",
       resourceId: user.id,
       beforeValues: { status: user.status },
       afterValues: {
         status: "ACTIVE",
         ...(user.role === "INTERN" ? { privacyNoticeVersion: PRIVACY_NOTICE_VERSION } : {}),
-        summary: `${user.name} completed password setup`,
+        summary: isReset ? `${user.name} set a new password from a reset link` : `${user.name} completed password setup`,
       },
       correlationId: input.correlationId,
     });
@@ -1356,7 +1362,8 @@ export async function inviteHrUser(input: {
   readonly name: string;
   readonly email: string;
   readonly status: "PENDING";
-  readonly setupLinkSentIso: string;
+  /** Missing when the email failed. */
+  readonly setupLinkSentIso?: string;
   readonly emailSent: boolean;
 }> {
   const trimmedName = input.name.trim();
@@ -1364,10 +1371,6 @@ export async function inviteHrUser(input: {
   if (trimmedName.length < 2 || trimmedName.length > 100 || !normalizedEmail.includes("@")) {
     throw new AppError(400, "VALIDATION_ERROR", "Valid name and email are required.", false);
   }
-
-  const rawToken = createRawSetupToken();
-  const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + SETUP_TOKEN_TTL_MS);
 
   const txResult = await prisma.$transaction(async (tx) => {
     const existing = await tx.user.findUnique({ where: { email: normalizedEmail } });
@@ -1377,7 +1380,6 @@ export async function inviteHrUser(input: {
 
     const office = await tx.office.findFirst({ select: { timezone: true }, orderBy: { createdAt: "asc" } });
     const timeZone = office?.timezone ?? "Asia/Manila";
-    const now = new Date();
 
     const created = await tx.user.create({
       data: {
@@ -1386,15 +1388,6 @@ export async function inviteHrUser(input: {
         role: "HR",
         status: "PENDING",
         emailVerified: false,
-        setupLinkSentAtUtc: now,
-      },
-    });
-
-    await tx.verification.create({
-      data: {
-        identifier: setupIdentifier(created.id),
-        value: tokenHash,
-        expiresAt,
       },
     });
 
@@ -1416,28 +1409,28 @@ export async function inviteHrUser(input: {
       name: created.name,
       email: created.email,
       timeZone,
-      setupLinkSentIso: officeDateIso(now, timeZone),
     };
   });
 
-  const setupUrl = buildAppUrl(`/set-password?token=${encodeURIComponent(rawToken)}`);
-  const emailSent = await delivered(() =>
-    sendSetupLinkEmail({
-      to: txResult.email,
-      firstName: txResult.name.split(/\s+/)[0] || txResult.name,
-      role: "HR",
-      setupUrl,
-      expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
-    }),
-  );
+  const sentAt = await sendInviteSetupLink({
+    userId: txResult.id,
+    send: ({ setupUrl, expiresAt }) =>
+      sendSetupLinkEmail({
+        to: txResult.email,
+        firstName: txResult.name.split(/\s+/)[0] || txResult.name,
+        role: "HR",
+        setupUrl,
+        expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
+      }),
+  });
 
   return {
-    emailSent,
+    emailSent: sentAt !== null,
     id: txResult.id,
     name: txResult.name,
     email: txResult.email,
     status: "PENDING",
-    setupLinkSentIso: txResult.setupLinkSentIso,
+    ...(sentAt ? { setupLinkSentIso: officeDateIso(sentAt, txResult.timeZone) } : {}),
   };
 }
 

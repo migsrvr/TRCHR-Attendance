@@ -208,9 +208,9 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
                     </td>
                     <td className={TD}>
                       <StatusMark kind={{ type: "account", value: user.status }} audience="hr" />
-                      {pending && user.setupLinkSentIso ? (
+                      {pending ? (
                         <div className="mt-0.5 text-xs text-muted-foreground">
-                          Link sent {formatShortDate(user.setupLinkSentIso)}
+                          {user.setupLinkSentIso ? `Link sent ${formatShortDate(user.setupLinkSentIso)}` : "Link not sent"}
                         </div>
                       ) : null}
                     </td>
