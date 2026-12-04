@@ -1,22 +1,27 @@
 import type { Metadata, Viewport } from "next";
-import { Open_Sans, Oswald } from "next/font/google";
+import localFont from "next/font/local";
 
 import { MockModeProvider } from "@/components/shell/dev-mode-banner";
 import { getMockModeReason, isMockModeEnabled } from "@/lib/auth/session";
 
 import "./globals.css";
 
-const openSans = Open_Sans({
-  subsets: ["latin"],
+// Fonts live in ./fonts (Latin, variable weight, from Fontsource; SIL Open
+// Font License, see the OFL files there) so builds never download them.
+const openSans = localFont({
+  src: "./fonts/open-sans-latin-variable.woff2",
+  weight: "300 800",
   variable: "--font-sans",
   display: "swap",
+  fallback: ["system-ui", "Arial", "sans-serif"],
 });
 
-const oswald = Oswald({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
+const oswald = localFont({
+  src: "./fonts/oswald-latin-variable.woff2",
+  weight: "200 700",
   variable: "--font-heading",
   display: "swap",
+  fallback: ["Arial Narrow", "Arial", "sans-serif"],
 });
 
 export const metadata: Metadata = {

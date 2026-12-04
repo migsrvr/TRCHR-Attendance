@@ -27,7 +27,10 @@ Last updated: 2026-12-03.
 
 ## Fixed
 
-### `fix-scan-first-frame`: a poster read on the camera's first frame was lost
+### `fix-self-host-fonts`: builds failed when Google Fonts did not answer
+- CI on `main` failed once because `next/font/google` got a bad reply while downloading fonts ("Cannot read properties of null (reading '1')" in `next/font`). Open Sans and Oswald now live in `src/app/fonts` (with their licences) and load through `next/font/local`. A lint rule refuses `next/font/google`.
+
+### PR #11: a poster read on the camera's first frame was lost
 - `scanReducer` accepted `decoded` only once the camera was `ready`. If the phone already pointed at the poster, the decoder read it first, the code was dropped and the decoder (one read only) stopped, leaving a black preview. A decode while `starting` now goes straight to checking; the late `camera-ready` is ignored. The real-mode test is no longer `test.fixme`.
 
 ### `fix-real-mode-review-test`: flaky correction test
