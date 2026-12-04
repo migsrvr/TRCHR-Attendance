@@ -8,7 +8,6 @@ Last updated: 2026-12-03.
 
 | Bug | Where | Impact | Notes |
 | --- | --- | --- | --- |
-| Some QR posters cannot be read from a still image | `@zxing/browser` decoding; tokens signed in `src/lib/qr/signer.ts` | A printed poster may fail for every intern | In a synthetic test, about 20–30% of freshly signed tokens were unreadable when the frame never changes. Real phones (moving image) are probably better; not measured. Workaround: scan each printed poster with a phone and reprint any that fail (each print signs a new token). Fix ideas: shorter token, the native `BarcodeDetector` where available, or another decoder. |
 | No holiday calendar | | A holiday on a policy workday shows as "No scans" and counts as a workday | Out of scope for the pilot. |
 | A link click sometimes does nothing | Next.js 15.5.29 client navigation (`next/link`), not app code | About 2–5% of clicks from the review queue to a review never open it; clicking again works | Reproduced locally (built app, real database), also 3 s after load and with `prefetch={false}`. No console error: the router fetches the page and updates its state, but the new page is never shown. 15.5.29 is the latest 15.x; likely needs a Next.js 16 upgrade (not tried). Probably affects any client navigation. |
 
@@ -22,6 +21,10 @@ Last updated: 2026-12-03.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix-qr-readability`: some QR posters could not be read
+- The scan page decoded with `@zxing/library`, which misses some perfectly printed codes, more often when the code is large in the frame (about 1 in 10 at close range in a synthetic test with blur and noise; "Dimensions could be not found"). It now decodes with zxing-wasm (zxing-cpp; 0 misses in the same test) through `src/lib/qr/frame-reader.ts`. The WebAssembly file is copied to `public/vendor/zxing/` by `scripts/copy-zxing-wasm.mjs` (not loaded from a CDN), and the CSP allows `'wasm-unsafe-eval'`. If it cannot load (old browsers), `src/lib/device/qr-camera.ts` falls back to `@zxing/browser`.
+- The real-mode scan tests now use posters as signed, with no retry. `tests/unit/qr-frame-reader.test.ts` proves the new decoder reads codes the old one misses (a browser test cannot reliably find such a poster: see lessons).
 
 ### `fix-claude-qa-sandbox`: Claude QA could not start its browser
 - Nightly Claude QA could not start its browser ("No usable sandbox!": Ubuntu 24.04 runners block unprivileged user namespaces) and still passed with an empty findings list. The job now sets `kernel.apparmor_restrict_unprivileged_userns=0` (sandbox stays on), checks Chromium starts before Claude runs, and fails if the browser is blocked.
@@ -45,7 +48,7 @@ Last updated: 2026-12-03.
 
 ### PR #5: automated QA (`qa-automation`)
 - Added checks on every PR, real-mode browser tests, Claude PR review and nightly Claude QA. See `docs/qa-automation.md`.
-- Real-mode scan test was flaky because some posters are unreadable (open bug above); the test fixture now picks a readable poster. App code unchanged.
+- Real-mode scan test was flaky because some posters were unreadable (fixed in `fix-qr-readability`); the fixture then picked a readable poster. App code unchanged.
 
 ### PR #4: password links
 - Reset links showed first-time "Welcome" wording. `getSetupLinkByToken` now returns `purpose: "reset" | "setup"` (reset when the user is ACTIVE).
@@ -76,5 +79,7 @@ Last updated: 2026-12-03.
 - **Chromium's fake GPS keeps the time it was set.** Set the location after the scan starts, or the server answers `LOCATION_PRE_INTENT`.
 - **Browser tests should follow a `next/link` with `page.goto(href)`, not a click**, unless client navigation is what is being tested (see the open link bug).
 - **Playwright MCP keeps Chromium's sandbox on; Playwright Test turns it off.** On Ubuntu 24.04 runners the MCP browser needs `kernel.apparmor_restrict_unprivileged_userns=0`. An empty QA report only means "clean" if the browser started.
+- **Posters signed seconds apart are near-identical.** Retrying a QR test by signing a new poster is not an independent try; vary the drawing instead.
+- **zxing-js misses large, sharp QR codes.** A crisp synthetic frame is not proof that a code is unreadable on a phone; test decoders on camera-like frames.
 - **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
 - **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.
