@@ -73,7 +73,7 @@ export function HomeView({ data }: { data: InternHomeVM }) {
         <HoursProgress
           creditedMinutes={data.hours.creditedMinutes}
           requiredMinutes={data.hours.requiredMinutes}
-          endDateIso={data.hours.endDateIso}
+          endDateIso={data.hours.endDateIso ?? undefined}
           workdaysLeft={data.hours.workdaysLeft}
         />
         {openSince ? (

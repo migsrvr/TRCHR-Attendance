@@ -31,7 +31,8 @@ export interface InternHomeVM {
   nowClock: string;
   today: { openSince: string | null; sessions: DaySessionVM[] };
   schedule: { start: string; end: string };
-  hours: { creditedMinutes: number; requiredMinutes: number; endDateIso: string; workdaysLeft: number };
+  /** endDateIso is null when the internship has no end date. */
+  hours: { creditedMinutes: number; requiredMinutes: number; endDateIso: string | null; workdaysLeft: number };
   openCorrection: { id: string; dateIso: string; status: CorrectionRequestStatus; activity: string } | null;
 }
 

@@ -1051,7 +1051,7 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
     hours: {
       creditedMinutes: credits.totalCreditedMinutes,
       requiredMinutes: actor.internship.requiredMinutes,
-      endDateIso: actor.internship.endDate ? dateToIso(actor.internship.endDate) : todayIso,
+      endDateIso: actor.internship.endDate ? dateToIso(actor.internship.endDate) : null,
       workdaysLeft:
         actor.internship.endDate && dateToIso(actor.internship.endDate) >= todayIso
           ? workdaysBetween(todayIso, dateToIso(actor.internship.endDate), workdayList)

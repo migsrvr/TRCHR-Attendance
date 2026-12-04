@@ -117,4 +117,50 @@ test.describe("Real mode: attendance", () => {
     await expect(stat("Credited this period")).toContainText("7h 00m");
     await expect(stat("Days credited")).toContainText(/^Days credited\s*1\s*of 1 workdays$/);
   });
+
+  test("an intern's reply to HR's question updates the status without a reload", async ({ page, browser }) => {
+    const intern = newIntern("Reply Test");
+    const today = officeToday();
+    const day = previousWorkday(today);
+
+    await signInAsHr(page);
+    await createInternViaApi(page.request, intern, addDays(today, -14));
+
+    const internContext = await browser.newContext({ baseURL: APP_ORIGIN });
+    const internPage = await internContext.newPage();
+    await finishInternSetup(internPage, setupLinkFrom(await waitForMail(intern.email)), "Reply-pass-2026");
+    await internPage.goto(`/corrections/new?date=${day}`);
+    await internPage.getByText("Scan or location failed").click();
+    await internPage.getByLabel("Time in").fill("09:00");
+    await internPage.getByLabel("Time out").fill("17:00");
+    await internPage.getByLabel("Explain what happened").fill("The scanner would not open at the entrance.");
+    await internPage.getByRole("button", { name: "Send to HR" }).click();
+    await expect(internPage.getByRole("heading", { name: "Sent to HR" })).toBeVisible();
+
+    // HR asks for more information.
+    await page.goto("/hr/reviews");
+    const reviewHref = await page.getByRole("link", { name: intern.name }).first().getAttribute("href");
+    await page.goto(reviewHref!);
+    await page.getByLabel(/Decision note/).fill("Which entrance did you use?");
+    await page.getByRole("button", { name: "Ask for more info" }).click();
+    await expect(page.getByText(/Sent back to the intern/)).toBeVisible();
+
+    // The intern replies on the request page.
+    await internPage.goto("/corrections");
+    const requestHref = await internPage
+      .locator('a[href^="/corrections/"]:not([href^="/corrections/new"])')
+      .first()
+      .getAttribute("href");
+    await internPage.goto(requestHref!);
+    await expect(internPage.getByText("Reply needed")).toBeVisible();
+    await internPage.getByLabel("Add details for HR").fill("The main entrance on the ground floor.");
+    await internPage.getByRole("button", { name: "Send reply" }).click();
+
+    // The page shows the request is back with HR, without a reload.
+    await expect(internPage.getByText("The main entrance on the ground floor.")).toBeVisible();
+    await expect(internPage.getByText("Waiting on HR")).toBeVisible();
+    await expect(internPage.getByText("Reply needed")).toHaveCount(0);
+    await expect(internPage.getByText("HR needs more information.")).toHaveCount(0);
+    await internContext.close();
+  });
 });

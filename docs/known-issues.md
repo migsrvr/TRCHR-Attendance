@@ -22,6 +22,11 @@ Last updated: 2026-12-03.
 
 ## Fixed
 
+### `fix-qa-findings`: three issues found by Claude QA
+- After an intern replied to HR's question, the request page kept "Reply needed" until reloaded: `correction-thread.tsx` only added the message locally. It now calls `router.refresh()` after a reply, so the status comes from the server again.
+- Pages with a back link (correction detail, new correction) had no Sign out button. The back header in `intern-shell.tsx` now has one.
+- An internship with no end date showed "Ends <today>" on the intern home: `getInternHomeData` fell back to today. It now returns no end date and the line is hidden.
+
 ### `fix-qr-readability`: some QR posters could not be read
 - The scan page decoded with `@zxing/library`, which misses some perfectly printed codes, more often when the code is large in the frame (about 1 in 10 at close range in a synthetic test with blur and noise; "Dimensions could be not found"). It now decodes with zxing-wasm (zxing-cpp; 0 misses in the same test) through `src/lib/qr/frame-reader.ts`. The WebAssembly file is copied to `public/vendor/zxing/` by `scripts/copy-zxing-wasm.mjs` (not loaded from a CDN), and the CSP allows `'wasm-unsafe-eval'`. If it cannot load (old browsers), `src/lib/device/qr-camera.ts` falls back to `@zxing/browser`.
 - The real-mode scan tests now use posters as signed, with no retry. `tests/unit/qr-frame-reader.test.ts` proves the new decoder reads codes the old one misses (a browser test cannot reliably find such a poster: see lessons).

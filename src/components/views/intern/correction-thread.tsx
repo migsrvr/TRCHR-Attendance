@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { createHttpCorrectionsApi, createMockCorrectionsApi } from "@/lib/corrections/api";
@@ -22,6 +23,7 @@ export function CorrectionThread({
   /** HR asked for more information: draw attention to the reply box. */
   emphasize?: boolean;
 }) {
+  const router = useRouter();
   const [api] = useState(() => (mock ? createMockCorrectionsApi() : createHttpCorrectionsApi()));
   const [items, setItems] = useState(messages);
   const [draft, setDraft] = useState("");
@@ -43,6 +45,8 @@ export function CorrectionThread({
     if (result.ok) {
       setItems((current) => [...current, { id: result.value.id, author: "intern", name: "You", atLabel: "Just now", body }]);
       setDraft("");
+      // A reply returns the request to HR: reload the page's status from the server.
+      router.refresh();
     } else {
       setError(result.message);
     }

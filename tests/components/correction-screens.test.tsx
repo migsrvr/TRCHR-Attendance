@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The reply box refreshes the page after sending; these renders have no app router.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { CorrectionDetailView } from "@/components/views/intern/correction-detail-view";
 import { NewCorrectionForm } from "@/components/views/intern/new-correction-form";
