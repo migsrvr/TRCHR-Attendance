@@ -9,9 +9,6 @@ Last updated: 2026-12-03.
 | Bug | Where | Impact | Notes |
 | --- | --- | --- | --- |
 | Some QR posters cannot be read from a still image | `@zxing/browser` decoding; tokens signed in `src/lib/qr/signer.ts` | A printed poster may fail for every intern | In a synthetic test, about 20–30% of freshly signed tokens were unreadable when the frame never changes. Real phones (moving image) are probably better; not measured. Workaround: scan each printed poster with a phone and reprint any that fail (each print signs a new token). Fix ideas: shorter token, the native `BarcodeDetector` where available, or another decoder. |
-| Invites record "link sent" even when the email fails | `createIntern` / `inviteHrUser` in `src/modules/accounts/index.ts` | HR sees a link as sent that nobody received | Resends and reset links are already fixed (see `sendReplacementSetupLink`). Re-adding a pending intern also deletes the old link before sending. |
-| A completed reset is audited as "completed password setup" | `redeemSetupToken` | Audit wording only | |
-| Sign-in page says "Ask HR for a new setup link" | `src/components/views/auth/sign-in-form.tsx` | Wording only | |
 | Timelines always assume 08:00–19:00 | `src/lib/db/cache.ts` reads `scheduleRules.workStart/workEnd`, which policies do not store (they store `windows`) | Display only; credited hours are correct | |
 | No holiday calendar | | A holiday on a policy workday shows as "No scans" and counts as a workday | Out of scope for the pilot. |
 | A link click sometimes does nothing | Next.js 15.5.29 client navigation (`next/link`), not app code | About 2–5% of clicks from the review queue to a review never open it; clicking again works | Reproduced locally (built app, real database), also 3 s after load and with `prefetch={false}`. No console error: the router fetches the page and updates its state, but the new page is never shown. 15.5.29 is the latest 15.x; likely needs a Next.js 16 upgrade (not tried). Probably affects any client navigation. |
@@ -26,6 +23,11 @@ Last updated: 2026-12-03.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix-account-bugs`: invite emails, reset audit, sign-in wording
+- Adding an intern or inviting HR recorded "link sent" before the email was tried, and re-adding a pending intern deleted their old link first. Invites now go through `sendReplacementSetupLink` like resends: the link counts as sent only after the email goes out, a failed email removes the unsent link and keeps any older one. Pending people with no sent link show "Link not sent" with Resend on the interns and HR team pages.
+- A password set from a reset link is now audited as `account.password_changed` ("set a new password from a reset link"), not as setup.
+- The sign-in page now says to ask HR for a password reset link.
 
 ### `fix-self-host-fonts`: builds failed when Google Fonts did not answer
 - CI on `main` failed once because `next/font/google` got a bad reply while downloading fonts ("Cannot read properties of null (reading '1')" in `next/font`). Open Sans and Oswald now live in `src/app/fonts` (with their licences) and load through `next/font/local`. A lint rule refuses `next/font/google`.

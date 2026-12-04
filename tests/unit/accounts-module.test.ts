@@ -82,6 +82,24 @@ describe("setting a password", () => {
     await expect(redeem()).resolves.toMatchObject({ role: "HR" });
   });
 
+  it("records a first password as account setup", async () => {
+    await redeem(PRIVACY_NOTICE_VERSION);
+    expect(audited()[0]).toMatchObject({
+      action: "account.activated",
+      afterValues: expect.objectContaining({ summary: "Rina Cruz completed password setup" }),
+    });
+  });
+
+  it("records a password set from a reset link as a password change, not setup", async () => {
+    prisma.user.findUnique.mockResolvedValue({ ...intern, status: "ACTIVE" });
+    await redeem(PRIVACY_NOTICE_VERSION);
+    expect(audited()[0]).toMatchObject({
+      action: "account.password_changed",
+      beforeValues: { status: "ACTIVE" },
+      afterValues: expect.objectContaining({ summary: "Rina Cruz set a new password from a reset link" }),
+    });
+  });
+
   it("ends any other link the person still holds once the password is set", async () => {
     await redeem(PRIVACY_NOTICE_VERSION);
     expect(tx.verification.deleteMany).toHaveBeenCalledWith({ where: { id: "v1" } });

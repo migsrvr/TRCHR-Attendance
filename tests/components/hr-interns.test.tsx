@@ -30,6 +30,15 @@ describe("InternsView", () => {
     expect(html).toContain('aria-label="More actions for Ana Reyes"');
   });
 
+  it("still offers Resend when an intern's setup email was never sent", async () => {
+    const data = await getInternList({ tab: "pending" });
+    const rows = data.rows.map(({ setupLinkSentIso: _sent, ...row }) => row);
+    const html = renderToStaticMarkup(<InternsView data={{ ...data, rows }} mock />);
+    expect(html).not.toContain("Link sent");
+    expect(html).toContain("Link not sent");
+    expect(html).toMatch(/<button[^>]*>Resend<\/button>/);
+  });
+
   it("has labelled search and department filters and an Add intern button", async () => {
     const html = renderToStaticMarkup(<InternsView data={await getInternList({ query: "ana" })} mock />);
     expect(html).toMatch(/<form[^>]*role="search"/);

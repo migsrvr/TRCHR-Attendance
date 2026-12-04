@@ -28,7 +28,9 @@ describe("SignInForm", () => {
     expect(html).toMatch(/type="checkbox"[^>]*checked=""/);
     expect(html).toContain("Sign in");
     expect(html).not.toMatch(/sign up|create account/i);
-    expect(html).toContain("new setup link");
+    // A forgotten password gets a reset link; setup links are for first sign-in.
+    expect(html).toContain("Forgot your password? Ask HR to send you a password reset link.");
+    expect(html).not.toContain("setup link");
     expect(html).not.toContain("Password saved");
   });
 

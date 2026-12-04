@@ -15,7 +15,8 @@ export interface InvitedHrUser {
   name: string;
   email: string;
   status: "PENDING";
-  setupLinkSentIso: string;
+  /** Missing when the setup email could not be sent. */
+  setupLinkSentIso?: string;
   emailSent?: boolean;
 }
 
