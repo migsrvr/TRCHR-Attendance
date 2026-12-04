@@ -1,4 +1,4 @@
-import { isMockModeEnabled, requireApiHr } from "@/lib/auth/session";
+import { isMockModeEnabled, requireApiCan } from "@/lib/auth/session";
 import { errorResponse } from "@/lib/http/errors";
 import { getCorrelationId } from "@/lib/http/guard";
 import { dtrCsv, dtrFilename } from "@/lib/ui/dtr-csv";
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     if (isMockModeEnabled() || process.env.NODE_ENV === "test") {
       page = await getDtrReport(params);
     } else {
-      const actor = await requireApiHr(request);
+      const actor = await requireApiCan(request, "view_hr");
       page = await buildDtrPage(params, {
         actorId: actor.userId,
         correlationId,

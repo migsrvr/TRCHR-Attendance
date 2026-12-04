@@ -6,13 +6,13 @@ import { isMockModeEnabled } from "@/lib/auth/session";
 import { getHrShell, getHrTeam } from "@/lib/ui/queries/hr";
 
 export const metadata: Metadata = {
-  title: "HR team · Top Realty HR",
+  title: "HR and IT team · Top Realty HR",
 };
 
 export default async function HrTeamPage() {
   const [shell, data] = await Promise.all([getHrShell(), getHrTeam()]);
   return (
-    <HrShell shell={shell} active="team" title="HR team">
+    <HrShell shell={shell} active="team" title="HR and IT team">
       <HrTeamView data={data} mock={isMockModeEnabled()} />
     </HrShell>
   );

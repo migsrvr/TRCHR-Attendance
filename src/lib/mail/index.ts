@@ -8,6 +8,7 @@
  * fails loudly so invite links are never silently dropped.
  */
 
+import type { UserRole } from "@prisma/client";
 import nodemailer from "nodemailer";
 
 import { logInfo, logWarn } from "@/lib/http/logger";
@@ -125,7 +126,7 @@ export async function sendSetupLinkEmail(
   input: {
     readonly to: string;
     readonly firstName: string;
-    readonly role: "INTERN" | "HR";
+    readonly role: UserRole;
     /** "reset" when the account already has a password. */
     readonly purpose?: "setup" | "reset";
     readonly setupUrl: string;
@@ -138,7 +139,7 @@ export async function sendSetupLinkEmail(
       ? "HR sent you a link to choose a new Top Realty Attendance password."
       : input.role === "INTERN"
       ? "HR has set up your Top Realty intern attendance account."
-      : "Your Top Realty HR attendance account is ready.";
+      : `Your Top Realty ${input.role === "IT" ? "IT" : "HR"} attendance account is ready.`;
 
   const text = [
     `Hi ${input.firstName},`,

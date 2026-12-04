@@ -16,7 +16,10 @@ import { cn } from "@/lib/utils";
 const TH = "border-b border-border px-3 py-2.5 text-left text-xs font-semibold leading-4 text-muted-foreground";
 const TD = "border-b border-hairline px-3 py-3 align-middle text-[13px] leading-[18px]";
 
-/** HR team administration: invite HR users, resend setup links, revoke sessions, and disable/reactivate. */
+/**
+ * HR and IT accounts: invite, resend setup links, sign out, disable and
+ * reactivate. Only IT manages IT accounts, so HR sees IT rows without actions.
+ */
 export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
   const currentUserId = data.users.find((u) => u.isCurrentUser)?.id;
   const [api] = useState(() =>
@@ -34,11 +37,12 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
   const inviteRef = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"HR" | "IT">("HR");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const [requestId, setRequestId] = useState(newId);
 
-  const activeCount = users.filter((u) => u.status === "ACTIVE").length;
+  const activeCount = (r: "HR" | "IT") => users.filter((u) => u.role === r && u.status === "ACTIVE").length;
 
   async function submitInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,7 +50,7 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     if (trimmedName.length < 2) {
-      setInviteError("Enter the HR team member's full name.");
+      setInviteError("Enter their full name.");
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
@@ -59,6 +63,7 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
       clientRequestId: requestId,
       name: trimmedName,
       email: trimmedEmail,
+      role,
     });
     setInviting(false);
     if (!result.ok) {
@@ -72,12 +77,15 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
         name: result.value.name,
         email: result.value.email,
         status: "PENDING",
+        role,
+        canManage: true,
         isCurrentUser: false,
         setupLinkSentIso: result.value.setupLinkSentIso,
       },
     ]);
     setName("");
     setEmail("");
+    setRole("HR");
     setRequestId(newId());
     setNoticeError(null);
     if (result.value.emailSent === false) {
@@ -142,12 +150,12 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
   return (
     <>
       <PageHeader
-        title="HR team"
-        subtitle="People who can review corrections, manage interns, export DTR reports, and change office setup."
+        title="HR and IT team"
+        subtitle="HR reviews corrections, manages interns, exports DTR reports and changes office setup. IT sees every page and manages accounts, but can't review, change setup or see selfies."
         actions={
           <Button onClick={() => inviteRef.current?.showModal()}>
             <UserPlus aria-hidden="true" />
-            Add HR user
+            {data.canInviteIt ? "Add HR or IT user" : "Add HR user"}
           </Button>
         }
       />
@@ -169,13 +177,16 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
         </p>
       ) : null}
 
-      <section aria-label="HR accounts" className="rounded-card border border-border bg-card shadow-card">
+      <section aria-label="HR and IT accounts" className="rounded-card border border-border bg-card shadow-card">
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[700px] border-collapse">
             <thead>
               <tr>
                 <th scope="col" className={cn(TH, "pl-5")}>
                   Name
+                </th>
+                <th scope="col" className={TH}>
+                  Role
                 </th>
                 <th scope="col" className={TH}>
                   Status
@@ -192,7 +203,8 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
               {users.map((user) => {
                 const disabled = user.status === "DISABLED";
                 const pending = user.status === "PENDING";
-                const cannotDisable = user.isCurrentUser || (user.status === "ACTIVE" && activeCount <= 1);
+                const lastOfRole = user.status === "ACTIVE" && activeCount(user.role) <= 1;
+                const cannotDisable = user.isCurrentUser || lastOfRole;
                 return (
                   <tr key={user.id} className={cn(disabled && "text-muted-foreground")}>
                     <td className={cn(TD, "pl-5")}>
@@ -206,6 +218,7 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
                       </div>
                       <div className="text-xs text-muted-foreground">{user.email}</div>
                     </td>
+                    <td className={cn(TD, "font-semibold")}>{user.role}</td>
                     <td className={TD}>
                       <StatusMark kind={{ type: "account", value: user.status }} audience="hr" />
                       {pending ? (
@@ -218,58 +231,62 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
                       {user.lastSignInLabel ?? "Never"}
                     </td>
                     <td className={cn(TD, "pr-5 text-right")}>
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        {!disabled ? (
-                          <Button
-                            variant={pending ? "outline" : "ghost"}
-                            size="sm"
-                            onClick={() => resendLink(user)}
-                            aria-busy={busyId === user.id}
-                          >
-                            <Mail aria-hidden="true" />
-                            {pending ? "Resend link" : "Send password reset link"}
-                          </Button>
-                        ) : null}
-                        {!disabled && !user.isCurrentUser ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => revokeSessions(user)}
-                            aria-busy={busyId === user.id}
-                          >
-                            <LogOut aria-hidden="true" />
-                            Sign out
-                          </Button>
-                        ) : null}
-                        {disabled ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => changeStatus(user, false)}
-                            aria-busy={busyId === user.id}
-                          >
-                            Reactivate
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={cannotDisable}
-                            title={
-                              user.isCurrentUser
-                                ? "You cannot disable your own account"
-                                : activeCount <= 1
-                                  ? "At least one active HR account must remain"
-                                  : undefined
-                            }
-                            onClick={() => setConfirmDisable(user)}
-                            className="text-secondary hover:bg-attn-bg disabled:text-muted-foreground"
-                          >
-                            <ShieldOff aria-hidden="true" />
-                            Disable
-                          </Button>
-                        )}
-                      </div>
+                      {!user.canManage ? (
+                        <span className="text-xs text-muted-foreground">Managed by IT</span>
+                      ) : (
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {!disabled ? (
+                            <Button
+                              variant={pending ? "outline" : "ghost"}
+                              size="sm"
+                              onClick={() => resendLink(user)}
+                              aria-busy={busyId === user.id}
+                            >
+                              <Mail aria-hidden="true" />
+                              {pending ? "Resend link" : "Send password reset link"}
+                            </Button>
+                          ) : null}
+                          {!disabled && !user.isCurrentUser ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => revokeSessions(user)}
+                              aria-busy={busyId === user.id}
+                            >
+                              <LogOut aria-hidden="true" />
+                              Sign out
+                            </Button>
+                          ) : null}
+                          {disabled ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => changeStatus(user, false)}
+                              aria-busy={busyId === user.id}
+                            >
+                              Reactivate
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={cannotDisable}
+                              title={
+                                user.isCurrentUser
+                                  ? "You cannot disable your own account"
+                                  : lastOfRole
+                                    ? `At least one active ${user.role} account must remain`
+                                    : undefined
+                              }
+                              onClick={() => setConfirmDisable(user)}
+                              className="text-secondary hover:bg-attn-bg disabled:text-muted-foreground"
+                            >
+                              <ShieldOff aria-hidden="true" />
+                              Disable
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -278,8 +295,8 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
           </table>
         </div>
         <p className="px-5 py-3 text-xs leading-[18px] text-muted-foreground">
-          HR accounts are never deleted so audit history keeps who approved or changed records. At least one active HR
-          account must remain at all times.
+          HR and IT accounts are never deleted, so the audit log keeps who approved or changed records. At least one
+          active HR and one active IT account must remain. Only IT can change IT accounts.
         </p>
       </section>
 
@@ -291,7 +308,7 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
         <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div>
             <h2 id="invite-hr-title" className="font-heading text-lg font-bold uppercase leading-6 tracking-[0.01em]">
-              Add HR user
+              {data.canInviteIt ? "Add HR or IT user" : "Add HR user"}
             </h2>
             <p className="mt-1 text-[13px] leading-[19px] text-muted-foreground">
               We&apos;ll email a single-use setup link so they can choose their own password.
@@ -330,6 +347,32 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
                 className={INPUT_CLASSES}
               />
             </Field>
+            {data.canInviteIt ? (
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="mb-1.5 text-[13px] font-semibold leading-[18px]">Role</legend>
+                {(
+                  [
+                    { value: "HR", label: "HR", hint: "Reviews corrections, manages interns and office setup." },
+                    { value: "IT", label: "IT", hint: "Sees every page and manages accounts. Can't review or change setup." },
+                  ] as const
+                ).map((option) => (
+                  <label key={option.value} className="flex items-start gap-2.5 text-[13px] leading-[18px]">
+                    <input
+                      type="radio"
+                      name="staff-role"
+                      value={option.value}
+                      checked={role === option.value}
+                      onChange={() => setRole(option.value)}
+                      className="mt-0.5 size-4 accent-primary"
+                    />
+                    <span>
+                      <span className="font-semibold">{option.label}</span>
+                      <span className="block text-xs text-muted-foreground">{option.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
             <Field id="hr-user-email" label="Work email">
               <input
                 id="hr-user-email"
@@ -367,7 +410,7 @@ export function HrTeamView({ data, mock }: { data: HrTeamVM; mock: boolean }) {
               Disable {confirmDisable.name}?
             </h2>
             <p className="mt-2 text-sm leading-[21px] text-muted-foreground">
-              They will be signed out of all devices immediately and won&apos;t be able to access the HR panel. Past
+              They will be signed out of all devices immediately and won&apos;t be able to open the HR pages. Past
               audit records stay intact.
             </p>
             <div className="mt-5 flex justify-end gap-2">

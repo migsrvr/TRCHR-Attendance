@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { HrShell } from "@/components/shell/hr-shell";
 import { PageContentSkeleton } from "@/components/ui/section-skeleton";
 import { AttendanceView } from "@/components/views/hr/attendance-view";
+import type { Allowed } from "@/lib/auth/permissions";
 import { isMockModeEnabled } from "@/lib/auth/session";
 import { getAttendance, getHrShell } from "@/lib/ui/queries/hr";
 import type { AttendanceStatusFilter } from "@/lib/ui/view-models";
@@ -16,7 +17,9 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 async function AttendanceContent({
   filters,
+  allow,
 }: {
+  allow: Allowed;
   filters: {
     query?: string;
     internId?: string;
@@ -28,7 +31,7 @@ async function AttendanceContent({
   };
 }) {
   const data = await getAttendance(filters);
-  return <AttendanceView data={data} mock={isMockModeEnabled()} />;
+  return <AttendanceView data={data} mock={isMockModeEnabled()} allow={allow} />;
 }
 
 export default async function HrAttendancePage({ searchParams }: { searchParams: SearchParams }) {
@@ -47,7 +50,7 @@ export default async function HrAttendancePage({ searchParams }: { searchParams:
   return (
     <HrShell shell={shell} active="attendance" title="Attendance">
       <Suspense fallback={<PageContentSkeleton rows={7} />}>
-        <AttendanceContent filters={filters} />
+        <AttendanceContent filters={filters} allow={shell.allow} />
       </Suspense>
     </HrShell>
   );

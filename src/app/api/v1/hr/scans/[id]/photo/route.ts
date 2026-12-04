@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError, errorResponse } from "@/lib/http/errors";
 import { getCorrelationId } from "@/lib/http/guard";
@@ -31,7 +31,7 @@ export async function GET(
 ): Promise<Response> {
   const correlationId = getCorrelationId(request);
   try {
-    await requireApiHr(request);
+    await requireApiCan(request, "view_photos");
     const { id } = await context.params;
     if (!UUID_RE.test(id)) {
       throw new AppError(400, "INVALID_SCAN_ID", "Invalid scan identifier.", false);

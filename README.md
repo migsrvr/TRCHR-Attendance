@@ -15,7 +15,7 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 - **Correction Requests:** Immutable correction proposals with clarification replies and atomic supersession (`?replace=`).
 
 ### HR Desktop Console (`/hr`, `/hr/interns`, `/hr/attendance`, `/hr/reviews`, `/hr/reports`, `/hr/setup`, `/hr/audit`)
-- **Daily Overview & Attendance Records:** Live in-office status, daily timelines, session detail drawer with **HR-only scan photo thumbnails, SHA-256 verification badges, geofence distances, and buddy-punching / GPS anomaly warning chips**.
+- **Daily Overview & Attendance Records:** Live in-office status, daily timelines, session detail drawer with **scan photo thumbnails (HR only, not IT), SHA-256 verification badges, geofence distances, and buddy-punching / GPS anomaly warning chips**.
 - **Correction Reviews & Advisory Jev Worker:** Version-fenced HR decisions (`APPROVE`, `REJECT`, `NEEDS_INFO`) with immutable `AttendanceRevision` tracking and optional advisory readings from TypeSafe Jev (or local deterministic stub).
 - **Monthly Printable QR Checkpoints:** 30-day default expiry, 7-day expiring-soon callouts, single or bulk rotation (**Rotate all**), permanent revocation, single & multi-page **Print all active posters** (`/hr/setup/qr/print-all`), and SVG download.
 - **Policy Versioning & DTR Reports:** Draft/publish attendance policies (schedule window, break deduction, daily cap, rounding) powered by a single canonical calculation engine (`src/domain/calculation/engine.ts`), plus `REPEATABLE READ` DTR previews and RFC 4180 CSV exports.

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { AppError, errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
@@ -33,7 +33,7 @@ export async function GET(
 ) {
   const correlationId = getCorrelationId(request);
   try {
-    await requireApiHr(request);
+    await requireApiCan(request, "view_hr");
     const { id } = await context.params;
     const profile = await getInternProfile(id);
     if (!profile) {
@@ -52,7 +52,7 @@ export async function PATCH(
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "edit_internships");
     assertRateLimit(adminRateLimiter, `update-intern:${actor.userId}`);
 
     const { id } = await context.params;
@@ -83,7 +83,7 @@ export async function DELETE(
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "manage_accounts");
     assertRateLimit(adminRateLimiter, `delete-intern:${actor.userId}`);
 
     const { id } = await context.params;

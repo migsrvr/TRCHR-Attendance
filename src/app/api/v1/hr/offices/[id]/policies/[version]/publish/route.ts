@@ -1,4 +1,4 @@
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { AppError, errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
@@ -13,7 +13,7 @@ export async function POST(
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "edit_setup");
     assertRateLimit(adminRateLimiter, `policy-publish:${actor.userId}`);
 
     const { id, version: versionStr } = await context.params;

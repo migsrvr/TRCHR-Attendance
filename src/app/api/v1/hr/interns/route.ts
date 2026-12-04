@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
@@ -29,7 +29,7 @@ const createSchema = z
 export async function GET(request: Request) {
   const correlationId = getCorrelationId(request);
   try {
-    await requireApiHr(request);
+    await requireApiCan(request, "view_hr");
     const params = new URL(request.url).searchParams;
     const data = await listInterns({
       tab: (params.get("tab") as InternAccountTab | null) ?? undefined,
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "manage_accounts");
     assertRateLimit(adminRateLimiter, `provision:${actor.userId}`);
 
     const body = await parseJsonBody(request, createSchema);

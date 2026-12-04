@@ -13,7 +13,7 @@ export default async function HrOfficeSetupPage() {
   const [shell, data] = await Promise.all([getHrShell(), getOfficeSetup()]);
   return (
     <HrShell shell={shell} active="office" title="Office and QR">
-      <OfficeSetupView data={data} mock={isMockModeEnabled()} />
+      <OfficeSetupView data={data} mock={isMockModeEnabled()} allow={shell.allow} />
     </HrShell>
   );
 }

@@ -6,6 +6,8 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusMark } from "@/components/ui/status-mark";
+import { ViewOnlyNote } from "@/components/views/hr/office-setup-view";
+import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { createHttpSetupApi, createMockSetupApi } from "@/lib/setup/api";
 import { formatShortDate } from "@/lib/ui/format";
 import type { DepartmentRowVM } from "@/lib/ui/view-models";
@@ -26,7 +28,17 @@ function nameError(name: string, rows: DepartmentRowVM[], exceptId?: string): st
 }
 
 /** Departments table with rename and reactivate, plus Add department. Nothing here deletes. */
-export function DepartmentsView({ rows: initialRows, mock }: { rows: DepartmentRowVM[]; mock: boolean }) {
+export function DepartmentsView({
+  rows: initialRows,
+  mock,
+  allow = HR_ALLOWED,
+}: {
+  rows: DepartmentRowVM[];
+  mock: boolean;
+  /** IT sees departments but cannot add, rename or switch them off. */
+  allow?: Allowed;
+}) {
+  const canEdit = allow.edit_setup;
   const [api] = useState(() => (mock ? createMockSetupApi({ existingNames: initialRows.map((row) => row.name) }) : createHttpSetupApi()));
   const [rows, setRows] = useState(initialRows);
   const [editing, setEditing] = useState<{ id: string; name: string; error: string | null } | null>(null);
@@ -96,6 +108,7 @@ export function DepartmentsView({ rows: initialRows, mock }: { rows: DepartmentR
   return (
     <>
       <PageHeader title="Departments" subtitle="Where interns are assigned. Used for filters, the dashboard, and DTR exports." />
+      {canEdit ? null : <ViewOnlyNote />}
       {message ? (
         <p role="status" className="rounded-btn bg-pend-bg px-4 py-2.5 text-[13px] leading-[19px]">
           {message}
@@ -175,7 +188,7 @@ export function DepartmentsView({ rows: initialRows, mock }: { rows: DepartmentR
                         />
                       </td>
                       <td className={cn(TD, "pr-5 text-right")}>
-                        {renaming ? null : active ? (
+                        {renaming || !canEdit ? null : active ? (
                           <span className="inline-flex items-center gap-1">
                             <Button variant="ghost" size="sm" onClick={() => setEditing({ id: row.id, name: row.name, error: null })}>
                               Rename
@@ -202,6 +215,7 @@ export function DepartmentsView({ rows: initialRows, mock }: { rows: DepartmentR
           </p>
         </section>
 
+        {canEdit ? (
         <section aria-labelledby="add-department-title" className="min-w-0 shrink grow basis-[280px] rounded-card border border-border bg-card p-5 shadow-card">
           <h3 id="add-department-title" className="font-heading text-base font-semibold uppercase leading-[22px] tracking-[0.02em]">
             Add department
@@ -247,6 +261,7 @@ export function DepartmentsView({ rows: initialRows, mock }: { rows: DepartmentR
             </p>
           </div>
         </section>
+        ) : null}
       </div>
 
       {deactivating ? (

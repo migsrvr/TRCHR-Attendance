@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/auth/session", () => ({
-  requireApiHr: vi.fn().mockResolvedValue({ userId: "hr-1", role: "HR", status: "ACTIVE" }),
+const guard = vi.hoisted(() => ({
+  requireApiCan: vi.fn().mockResolvedValue({ userId: "hr-1", role: "HR", status: "ACTIVE" }),
 }));
+vi.mock("@/lib/auth/session", () => guard);
 
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -56,5 +57,12 @@ describe("GET /api/v1/hr/scans/[id]/photo", () => {
       { params: Promise.resolve({ id: VALID_ID }) },
     );
     expect(res.status).toBe(404);
+  });
+
+  it("asks for the photo permission, which IT does not have", async () => {
+    await GET(new Request(`http://localhost:3000/api/v1/hr/scans/${VALID_ID}/photo?kind=selfie`), {
+      params: Promise.resolve({ id: VALID_ID }),
+    });
+    expect(guard.requireApiCan).toHaveBeenLastCalledWith(expect.any(Request), "view_photos");
   });
 });

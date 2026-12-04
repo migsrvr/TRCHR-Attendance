@@ -4,7 +4,8 @@
  * fixtures only when USE_MOCK_APIS=1 or inside unit tests.
  */
 
-import { isMockModeEnabled, requirePageHr } from "@/lib/auth/session";
+import { allowedFor, ROLE_LABEL } from "@/lib/auth/permissions";
+import { isMockModeEnabled, requirePageStaff } from "@/lib/auth/session";
 import { getCachedOfficeMetadata } from "@/lib/db/cache";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysSoFar } from "@/lib/ui/dtr";
@@ -108,9 +109,9 @@ const initials = (name: string) =>
 /** The frame every HR page shares. */
 export async function getHrShell(): Promise<HrShellVM> {
   if (shouldUseFixtures()) {
-    return { identity: HR_IDENTITY, reviewCount: NEEDS_YOU.length, officeLabel: OFFICE_LABEL };
+    return { identity: HR_IDENTITY, reviewCount: NEEDS_YOU.length, officeLabel: OFFICE_LABEL, allow: allowedFor("HR") };
   }
-  const actor = (await requirePageHr("/hr"))!;
+  const actor = (await requirePageStaff("/hr"))!;
   const [reviewCount, office] = await Promise.all([
     countWaitingOnHr(),
     getCachedOfficeMetadata(),
@@ -118,9 +119,10 @@ export async function getHrShell(): Promise<HrShellVM> {
   return {
     identity: {
       name: actor.name,
-      roleLabel: "HR",
-      initials: initials(actor.name) || "HR",
+      roleLabel: ROLE_LABEL[actor.role],
+      initials: initials(actor.name) || ROLE_LABEL[actor.role],
     },
+    allow: allowedFor(actor.role),
     reviewCount,
     officeLabel: office ? `${office.name} · ${office.timezone}` : "Office not configured",
   };
@@ -550,10 +552,10 @@ export async function getDepartments(): Promise<DepartmentRowVM[]> {
 
 export async function getHrTeam(): Promise<HrTeamVM> {
   if (shouldUseFixtures()) {
-    return { users: HR_TEAM_ROWS };
+    return { users: HR_TEAM_ROWS, canInviteIt: false };
   }
-  const actor = (await requirePageHr("/hr/setup/team"))!;
-  return liveListHrUsers(actor.userId);
+  const actor = (await requirePageStaff("/hr/setup/team"))!;
+  return liveListHrUsers({ userId: actor.userId, role: actor.role });
 }
 
 const AUDIT_CATEGORIES: AuditCategory[] = ["office", "qr", "policy", "accounts", "corrections", "attendance"];

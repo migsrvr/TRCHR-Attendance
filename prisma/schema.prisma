@@ -20,6 +20,8 @@ datasource db {
 enum UserRole {
   INTERN
   HR
+  /// Oversight: reads every HR page and manages accounts; cannot review, change setup or see selfies.
+  IT
 }
 
 enum UserStatus {

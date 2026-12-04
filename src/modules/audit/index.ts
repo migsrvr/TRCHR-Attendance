@@ -244,7 +244,7 @@ export async function listAuditEntries(filters: {
 
   const where: Prisma.AuditEventWhereInput = {};
   if (who === "system") where.actorId = null;
-  if (who === "hr") where.actor = { role: "HR" };
+  if (who === "hr") where.actor = { role: { in: ["HR", "IT"] } };
   // The dates are office days, not UTC days.
   const from = ISO_DATE.test(filters.from ?? "") ? filters.from : undefined;
   const to = ISO_DATE.test(filters.to ?? "") ? filters.to : undefined;
@@ -292,7 +292,7 @@ export async function listAuditEntries(filters: {
         id: row.id,
         at: `${datePart} ${timePart}`,
         actor: row.actor
-          ? { kind: "hr", name: row.actor.name }
+          ? { kind: "hr", name: row.actor.role === "IT" ? `${row.actor.name} (IT)` : row.actor.name }
           : { kind: "system", name: actorLabelOf(row.afterValues) ?? "System" },
         action: row.action,
         category: cat,

@@ -1,3 +1,4 @@
+import { can } from "@/lib/auth/permissions";
 import { loadActiveInternActor, requireApiUser } from "@/lib/auth/session";
 import { AppError, errorResponse, jsonResponse } from "@/lib/http/errors";
 import { getCorrelationId } from "@/lib/http/guard";
@@ -15,7 +16,7 @@ export async function GET(
     const { id } = await context.params;
 
     const detail =
-      actor.role === "HR"
+      can(actor.role, "view_hr")
         ? await getCorrectionForReview(id)
         : await getCorrectionDetailForIntern(await loadActiveInternActor(actor), id);
 

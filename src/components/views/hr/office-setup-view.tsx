@@ -9,6 +9,7 @@ import { CheckpointActions } from "@/components/views/hr/checkpoint-actions";
 import { OfficeSettingsForm } from "@/components/views/hr/office-settings-form";
 import { RotateAllCheckpointsDialog } from "@/components/views/hr/rotate-all-checkpoints-dialog";
 import { ExampleValuesBanner, versionRange } from "@/components/views/hr/setup-shared";
+import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { formatDuration, formatLongDate, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { roundingLabel, workdaysLabel } from "@/lib/ui/policy";
 import { classifyCheckpointExpiry } from "@/lib/ui/qr-expiry";
@@ -22,11 +23,15 @@ export function OfficeSetupView({
   data,
   mock,
   todayIso: todayIsoProp,
+  allow = HR_ALLOWED,
 }: {
   data: OfficeSetupVM;
   mock: boolean;
   todayIso?: string;
+  /** IT sees the setup but cannot change it. */
+  allow?: Allowed;
 }) {
+  const canEdit = allow.edit_setup;
   const policy = data.activePolicy;
   const rules = policy.rules;
   const todayIso = todayIsoProp ?? officeDateIso(new Date(), data.office.timeZone);
@@ -47,6 +52,7 @@ export function OfficeSetupView({
         title="Office and QR codes"
         subtitle="Where scans count, which codes are valid, and the rules that turn sessions into credited hours."
       />
+      {canEdit ? null : <ViewOnlyNote />}
       <ExampleValuesBanner>
         Radius, accuracy and policy numbers below are placeholders until HR confirms them and they are tested at the real
         entrance on interns&apos; phones.
@@ -59,7 +65,10 @@ export function OfficeSetupView({
             title="Office location"
             description={`Settings version ${data.office.settingsVersion} · new scans use it, saved scans keep the rules they were checked with`}
           />
-          <OfficeSettingsForm office={data.office} mock={mock} />
+          {/* A disabled fieldset keeps the values readable but unchangeable for IT. */}
+          <fieldset disabled={!canEdit} className="contents">
+            <OfficeSettingsForm office={data.office} mock={mock} />
+          </fieldset>
         </Card>
 
         <Card labelledBy="policy-title" className="flex shrink grow basis-[360px] flex-col">
@@ -115,6 +124,7 @@ export function OfficeSetupView({
           title="QR checkpoints"
           description="Printed posters at the entrance, rotated monthly or whenever needed. Each holds a signed checkpoint reference, never intern details."
           action={
+            canEdit ? (
             <div className="flex flex-wrap items-center justify-end gap-2">
               {activeCheckpoints.length > 0 ? (
                 <>
@@ -131,6 +141,7 @@ export function OfficeSetupView({
               ) : null}
               <AddCheckpointDialog officeId={data.office.id} mock={mock} />
             </div>
+            ) : undefined
           }
         />
         {rotationAlerts.length > 0 ? (
@@ -202,7 +213,7 @@ export function OfficeSetupView({
                       />
                     </td>
                     <td className={cn(TD, "pr-5")}>
-                      {revoked ? null : (
+                      {revoked || !canEdit ? null : (
                         <CheckpointActions
                           id={checkpoint.id}
                           label={`${checkpoint.name} ${checkpoint.action}`}
@@ -222,5 +233,14 @@ export function OfficeSetupView({
         </p>
       </Card>
     </>
+  );
+}
+
+/** Shown to IT on setup pages. */
+export function ViewOnlyNote() {
+  return (
+    <p role="note" className="rounded-btn border border-border bg-card px-4 py-3 text-[13px] leading-[19px] text-muted-foreground shadow-card">
+      View only. Only HR can change offices, QR posters, policies and departments.
+    </p>
   );
 }

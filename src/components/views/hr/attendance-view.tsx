@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusMark } from "@/components/ui/status-mark";
 import { AskCorrectionButton } from "@/components/views/hr/ask-correction-button";
+import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { formatDayHeading, formatDuration, formatShortDate } from "@/lib/ui/format";
 import type { AttendanceDayVM, AttendanceRowVM, AttendanceVM, SessionDetailVM } from "@/lib/ui/view-models";
 import { cn } from "@/lib/utils";
@@ -108,7 +109,17 @@ function at(dateIso: string, time: string | null) {
   return time ? `${formatShortDate(dateIso)} · ${time}` : null;
 }
 
-function SessionPanel({ detail, data, mock }: { detail: SessionDetailVM; data: AttendanceVM; mock: boolean }) {
+function SessionPanel({
+  detail,
+  data,
+  mock,
+  allow,
+}: {
+  detail: SessionDetailVM;
+  data: AttendanceVM;
+  mock: boolean;
+  allow: Allowed;
+}) {
   const firstName = detail.internName.split(" ")[0]!;
   const held = detail.status.type === "session" && detail.status.value === "REVIEW";
   const label = "text-xs font-semibold leading-4 text-muted-foreground";
@@ -210,7 +221,10 @@ function SessionPanel({ detail, data, mock }: { detail: SessionDetailVM; data: A
                 {scan.rejectReason ? (
                   <span className="text-xs text-muted-foreground">Rejected: {scan.rejectReason}</span>
                 ) : null}
-                {scan.photoDataUrl || scan.wallPosterDataUrl ? (
+                {(scan.photoDataUrl || scan.wallPosterDataUrl) && !allow.view_photos ? (
+                  <span className="text-xs text-muted-foreground">Photo hidden. Only HR can see scan photos.</span>
+                ) : null}
+                {(scan.photoDataUrl || scan.wallPosterDataUrl) && allow.view_photos ? (
                   <div className="mt-1 flex items-center gap-2">
                     {scan.photoDataUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -285,7 +299,7 @@ function SessionPanel({ detail, data, mock }: { detail: SessionDetailVM; data: A
       </div>
 
       <div className="flex flex-col gap-2 border-t border-hairline px-5 py-4">
-        {detail.canAskForCorrection ? <AskCorrectionButton sessionId={detail.id} firstName={firstName} mock={mock} /> : null}
+        {detail.canAskForCorrection && allow.review_corrections ? <AskCorrectionButton sessionId={detail.id} firstName={firstName} mock={mock} /> : null}
         {detail.correction ? (
           <ButtonLink href={detail.correction.href} variant={detail.canAskForCorrection ? "outline" : "primary"} className="w-full">
             {detail.correction.label}
@@ -300,7 +314,16 @@ function SessionPanel({ detail, data, mock }: { detail: SessionDetailVM; data: A
   );
 }
 
-export function AttendanceView({ data, mock }: { data: AttendanceVM; mock: boolean }) {
+export function AttendanceView({
+  data,
+  mock,
+  allow = HR_ALLOWED,
+}: {
+  data: AttendanceVM;
+  mock: boolean;
+  /** What the viewer may do: IT cannot ask for corrections or see photos. */
+  allow?: Allowed;
+}) {
   const filtered = Boolean(data.query || data.department || data.status !== "all" || data.hasCustomRange);
 
   return (
@@ -429,7 +452,7 @@ export function AttendanceView({ data, mock }: { data: AttendanceVM; mock: boole
           </p>
         </Card>
 
-        {data.selected ? <SessionPanel detail={data.selected} data={data} mock={mock} /> : null}
+        {data.selected ? <SessionPanel detail={data.selected} data={data} mock={mock} allow={allow} /> : null}
       </div>
     </>
   );

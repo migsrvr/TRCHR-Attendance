@@ -17,6 +17,7 @@ import type { CorrectionReasonCategory, HrDecision, Prisma } from "@prisma/clien
 
 import { calculateDailyCredit, officeLocalToUtc } from "@/domain/calculation/engine";
 import { parseStoredPolicy } from "@/domain/policy/schemas";
+import { can } from "@/lib/auth/permissions";
 import type { ActiveInternActor, AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/http/errors";
@@ -365,6 +366,10 @@ export async function addCorrectionComment(input: {
   readonly message: string;
   readonly correlationId: string;
 }): Promise<{ readonly id: string; readonly createdAtUtc: string; readonly requestVersion: number }> {
+  // Interns comment on their own requests; of the staff, only reviewers may (not IT).
+  if (input.actor.role !== "INTERN" && !can(input.actor.role, "review_corrections")) {
+    throw new AppError(403, "FORBIDDEN", "Only HR can comment on correction requests.", false);
+  }
   const message = input.message.trim();
   if (!message || message.length > 2000) {
     throw new AppError(400, "VALIDATION_ERROR", "Comment message is required (max 2000 characters).", false);

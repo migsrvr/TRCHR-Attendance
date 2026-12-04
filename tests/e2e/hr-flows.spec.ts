@@ -129,7 +129,7 @@ test.describe("HR desktop flows", () => {
 
     // HR Team management
     await page.goto("/hr/setup/team");
-    await expect(page.getByRole("heading", { level: 1, name: "HR team" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "HR and IT team" })).toBeVisible();
     await expect(page.locator('button[title="You cannot disable your own account"]')).toBeDisabled();
 
     await page.getByRole("button", { name: "Add HR user" }).click();

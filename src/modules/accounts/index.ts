@@ -9,9 +9,10 @@
 
 import { createHash, randomBytes } from "node:crypto";
 
-import type { CorrectionReasonCategory, InternshipStatus, Prisma, UserStatus } from "@prisma/client";
+import type { CorrectionReasonCategory, InternshipStatus, Prisma, UserRole, UserStatus } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 
+import { can, canManageStaff } from "@/lib/auth/permissions";
 import type { AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getCachedDepartments, getCachedOfficeMetadata, invalidateDepartmentsCache } from "@/lib/db/cache";
@@ -390,7 +391,7 @@ export async function redeemSetupToken(input: {
   readonly newPassword: string;
   readonly correlationId: string;
   readonly privacyNoticeVersion?: string;
-}): Promise<{ readonly userId: string; readonly email: string; readonly role: "INTERN" | "HR" }> {
+}): Promise<{ readonly userId: string; readonly email: string; readonly role: UserRole }> {
   const tokenHash = hashToken(input.token.trim());
   const verification = await prisma.verification.findFirst({
     where: {
@@ -898,7 +899,7 @@ export async function getMe(actor: AuthenticatedActor) {
       : null,
     capabilities: {
       canScan: actor.role === "INTERN" && actor.status === "ACTIVE" && Boolean(activeInternship),
-      canReview: actor.role === "HR" && actor.status === "ACTIVE",
+      canReview: can(actor.role, "review_corrections") && actor.status === "ACTIVE",
     },
   };
 }
@@ -1419,18 +1420,49 @@ export async function setDepartmentActive(input: {
 }
 
 // ---------------------------------------------------------------------------
-// HR team management
+// Staff accounts (HR and IT)
 // ---------------------------------------------------------------------------
 
-export async function listHrUsers(currentActorId?: string): Promise<HrTeamVM> {
+type StaffRole = "HR" | "IT";
+const STAFF_ROLES: StaffRole[] = ["HR", "IT"];
+const isStaffRole = (role: UserRole): role is StaffRole => role === "HR" || role === "IT";
+
+/**
+ * Only IT invites IT, except the very first IT account: HR may invite it while
+ * no IT account exists (or all are disabled), so the role can be set up.
+ */
+async function mayInviteIt(tx: Prisma.TransactionClient | typeof prisma, actorRole: UserRole): Promise<boolean> {
+  if (canManageStaff(actorRole, "IT")) return true;
+  if (!can(actorRole, "manage_accounts")) return false;
+  return (await tx.user.count({ where: { role: "IT", status: { not: "DISABLED" } } })) === 0;
+}
+
+/** Loads a staff account the actor may manage: only IT manages IT accounts. */
+async function manageableStaff(
+  tx: Prisma.TransactionClient | typeof prisma,
+  actorRole: UserRole,
+  targetUserId: string,
+) {
+  const user = await tx.user.findUnique({ where: { id: targetUserId } });
+  if (!user || !isStaffRole(user.role)) {
+    throw new AppError(404, "HR_USER_NOT_FOUND", "Staff account not found.", false);
+  }
+  if (!canManageStaff(actorRole, user.role)) {
+    throw new AppError(403, "FORBIDDEN", "Only IT can manage IT accounts.", false);
+  }
+  return { ...user, role: user.role };
+}
+
+export async function listHrUsers(currentActor?: { readonly userId: string; readonly role: UserRole }): Promise<HrTeamVM> {
   const [office, users] = await Promise.all([
     prisma.office.findFirst({ select: { timezone: true }, orderBy: { createdAt: "asc" } }),
     prisma.user.findMany({
-      where: { role: "HR" },
+      where: { role: { in: STAFF_ROLES } },
       select: {
         id: true,
         name: true,
         email: true,
+        role: true,
         status: true,
         setupLinkSentAtUtc: true,
         lastSignInAtUtc: true,
@@ -1453,17 +1485,23 @@ export async function listHrUsers(currentActorId?: string): Promise<HrTeamVM> {
       name: u.name,
       email: u.email,
       status: u.status,
-      isCurrentUser: u.id === currentActorId,
+      role: u.role === "IT" ? "IT" : "HR",
+      canManage: currentActor ? canManageStaff(currentActor.role, u.role) : true,
+      isCurrentUser: u.id === currentActor?.userId,
       setupLinkSentIso: u.setupLinkSentAtUtc ? officeDateIso(u.setupLinkSentAtUtc, timeZone) : undefined,
       lastSignInLabel,
     };
   });
 
-  return { users: rows };
+  return { users: rows, canInviteIt: currentActor ? await mayInviteIt(prisma, currentActor.role) : false };
 }
 
 export async function inviteHrUser(input: {
   readonly actorId: string;
+  /** The inviter's role: only IT may invite IT. */
+  readonly actorRole: UserRole;
+  /** Defaults to HR. */
+  readonly role?: StaffRole;
   readonly name: string;
   readonly email: string;
   readonly correlationId: string;
@@ -1481,6 +1519,11 @@ export async function inviteHrUser(input: {
   if (trimmedName.length < 2 || trimmedName.length > 100 || !normalizedEmail.includes("@")) {
     throw new AppError(400, "VALIDATION_ERROR", "Valid name and email are required.", false);
   }
+  const role: StaffRole = input.role ?? "HR";
+  const allowed = role === "IT" ? await mayInviteIt(prisma, input.actorRole) : canManageStaff(input.actorRole, role);
+  if (!allowed) {
+    throw new AppError(403, "FORBIDDEN", "Only IT can invite IT accounts once the first one is set up.", false);
+  }
 
   const txResult = await prisma.$transaction(async (tx) => {
     const existing = await tx.user.findUnique({ where: { email: normalizedEmail } });
@@ -1495,7 +1538,7 @@ export async function inviteHrUser(input: {
       data: {
         email: normalizedEmail,
         name: trimmedName,
-        role: "HR",
+        role,
         status: "PENDING",
         emailVerified: false,
       },
@@ -1507,9 +1550,9 @@ export async function inviteHrUser(input: {
       resourceType: "user",
       resourceId: created.id,
       afterValues: {
-        role: "HR",
+        role,
         status: "PENDING",
-        summary: `Invited HR user ${created.name}`,
+        summary: `Invited ${role} user ${created.name}`,
       },
       correlationId: input.correlationId,
     });
@@ -1528,7 +1571,7 @@ export async function inviteHrUser(input: {
       sendSetupLinkEmail({
         to: txResult.email,
         firstName: txResult.name.split(/\s+/)[0] || txResult.name,
-        role: "HR",
+        role,
         setupUrl,
         expiresLabel: formatExpiryLabel(expiresAt, txResult.timeZone),
       }),
@@ -1546,15 +1589,13 @@ export async function inviteHrUser(input: {
 
 export async function resendHrSetupLink(input: {
   readonly actorId: string;
+  readonly actorRole: UserRole;
   readonly targetUserId: string;
   readonly correlationId: string;
 }): Promise<{ readonly sentAtUtc: string }> {
-  const user = await prisma.user.findUnique({ where: { id: input.targetUserId } });
-  if (!user || user.role !== "HR") {
-    throw new AppError(404, "HR_USER_NOT_FOUND", "HR user not found.", false);
-  }
+  const user = await manageableStaff(prisma, input.actorRole, input.targetUserId);
   if (user.status === "DISABLED") {
-    throw new AppError(409, "ACCOUNT_DISABLED", "Reactivate this HR account before sending a setup link.", false);
+    throw new AppError(409, "ACCOUNT_DISABLED", "Reactivate this account before sending a setup link.", false);
   }
 
   const office = await prisma.office.findFirst({ select: { timezone: true }, orderBy: { createdAt: "asc" } });
@@ -1567,7 +1608,7 @@ export async function resendHrSetupLink(input: {
       sendSetupLinkEmail({
         to: user.email,
         firstName: user.name.split(/\s+/)[0] || user.name,
-        role: "HR",
+        role: user.role,
         purpose: active ? "reset" : "setup",
         setupUrl,
         expiresLabel: formatExpiryLabel(expiresAt, timeZone),
@@ -1580,8 +1621,8 @@ export async function resendHrSetupLink(input: {
         resourceId: user.id,
         afterValues: {
           summary: active
-            ? `Issued a password reset link for HR user ${user.name}`
-            : `Issued a new setup link for HR user ${user.name}`,
+            ? `Issued a password reset link for ${user.role} user ${user.name}`
+            : `Issued a new setup link for ${user.role} user ${user.name}`,
         },
         correlationId: input.correlationId,
       }),
@@ -1592,14 +1633,12 @@ export async function resendHrSetupLink(input: {
 
 export async function revokeHrSessions(input: {
   readonly actorId: string;
+  readonly actorRole: UserRole;
   readonly targetUserId: string;
   readonly correlationId: string;
 }): Promise<{ readonly sessionsEnded: number }> {
   return prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id: input.targetUserId } });
-    if (!user || user.role !== "HR") {
-      throw new AppError(404, "HR_USER_NOT_FOUND", "HR user not found.", false);
-    }
+    const user = await manageableStaff(tx, input.actorRole, input.targetUserId);
 
     const deleted = await tx.session.deleteMany({ where: { userId: user.id } });
     await recordAuditEvent(tx, {
@@ -1609,7 +1648,7 @@ export async function revokeHrSessions(input: {
       resourceId: user.id,
       afterValues: {
         sessionsEnded: deleted.count,
-        summary: `Signed HR user ${user.name} out of ${deleted.count} session(s)`,
+        summary: `Signed ${user.role} user ${user.name} out of ${deleted.count} session(s)`,
       },
       correlationId: input.correlationId,
     });
@@ -1620,25 +1659,29 @@ export async function revokeHrSessions(input: {
 
 export async function setHrUserStatus(input: {
   readonly actorId: string;
+  readonly actorRole: UserRole;
   readonly targetUserId: string;
   readonly status: "ACTIVE" | "DISABLED";
   readonly correlationId: string;
 }): Promise<{ readonly status: "ACTIVE" | "PENDING" | "DISABLED" }> {
   return prisma.$transaction(async (tx) => {
-    const target = await tx.user.findUnique({ where: { id: input.targetUserId } });
-    if (!target || target.role !== "HR") {
-      throw new AppError(404, "HR_USER_NOT_FOUND", "HR user not found.", false);
-    }
+    const target = await manageableStaff(tx, input.actorRole, input.targetUserId);
 
     if (input.status === "DISABLED") {
       if (target.id === input.actorId) {
-        throw new AppError(409, "CANNOT_DISABLE_SELF", "You cannot disable your own HR account.", false);
+        throw new AppError(409, "CANNOT_DISABLE_SELF", "You cannot disable your own account.", false);
       }
+      // HR runs attendance and only IT manages IT, so neither may lose its last active account.
       const otherActiveCount = await tx.user.count({
-        where: { role: "HR", status: "ACTIVE", id: { not: target.id } },
+        where: { role: target.role, status: "ACTIVE", id: { not: target.id } },
       });
       if (otherActiveCount === 0) {
-        throw new AppError(409, "LAST_ACTIVE_HR", "At least one active HR account must remain.", false);
+        throw new AppError(
+          409,
+          target.role === "IT" ? "LAST_ACTIVE_IT" : "LAST_ACTIVE_HR",
+          `At least one active ${target.role} account must remain.`,
+          false,
+        );
       }
     }
 
@@ -1660,7 +1703,7 @@ export async function setHrUserStatus(input: {
       beforeValues: { status: target.status },
       afterValues: {
         status: updated.status,
-        summary: `${input.status === "DISABLED" ? "Disabled" : "Reactivated"} HR account ${target.name}`,
+        summary: `${input.status === "DISABLED" ? "Disabled" : "Reactivated"} ${target.role} account ${target.name}`,
       },
       correlationId: input.correlationId,
     });

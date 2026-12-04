@@ -1,4 +1,4 @@
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { AppError, errorResponse, jsonResponse } from "@/lib/http/errors";
 import { getCorrelationId } from "@/lib/http/guard";
 import { dtrCsv, dtrFilename } from "@/lib/ui/dtr-csv";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const correlationId = getCorrelationId(request);
   try {
-    const actor = await requireApiHr(request);
+    const actor = await requireApiCan(request, "view_hr");
     const url = new URL(request.url);
     const params = Object.fromEntries(url.searchParams);
     const isCsv = params.format === "csv";

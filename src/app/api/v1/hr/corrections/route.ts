@@ -1,4 +1,4 @@
-import { requireApiHr } from "@/lib/auth/session";
+import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { getCorrelationId } from "@/lib/http/guard";
 import type { ReviewQueueVM, ReviewTab } from "@/lib/ui/view-models";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const correlationId = getCorrelationId(request);
   try {
-    await requireApiHr(request);
+    await requireApiCan(request, "view_hr");
     const params = new URL(request.url).searchParams;
     const data = await listForReview({
       tab: (params.get("tab") as ReviewTab | null) ?? undefined,

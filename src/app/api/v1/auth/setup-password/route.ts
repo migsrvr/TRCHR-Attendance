@@ -1,7 +1,9 @@
+import type { UserRole } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { auth } from "@/lib/auth";
+import { isStaff } from "@/lib/auth/permissions";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { logWarn } from "@/lib/http/logger";
@@ -48,7 +50,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         ok: true,
         role: redeemed.role,
         signedIn,
-        redirectTo: !signedIn ? SIGN_IN_AFTER_SAVE : redeemed.role === "HR" ? "/hr" : "/welcome/camera",
+        redirectTo: !signedIn ? SIGN_IN_AFTER_SAVE : isStaff(redeemed.role) ? "/hr" : "/welcome/camera",
       },
       200,
       { "X-Correlation-Id": correlationId },
@@ -69,7 +71,7 @@ const SIGN_IN_AFTER_SAVE = "/sign-in?notice=password-saved";
 /** Signs in with the new password; never throws. */
 async function signIn(
   request: Request,
-  redeemed: { readonly email: string; readonly role: "INTERN" | "HR" },
+  redeemed: { readonly email: string; readonly role: UserRole },
   password: string,
 ): Promise<{ readonly setCookies: string[]; readonly outcome: string }> {
   try {
