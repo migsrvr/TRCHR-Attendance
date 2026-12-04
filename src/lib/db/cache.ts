@@ -13,6 +13,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
 
 import { prisma } from "@/lib/db";
+import { policyToUiRules } from "@/modules/attendance/credit";
 
 export const OFFICE_CACHE_TAG = "trchr-office-metadata";
 export const DEPARTMENTS_CACHE_TAG = "trchr-departments";
@@ -49,6 +50,8 @@ async function fetchOfficeMetadata(): Promise<CachedOfficeMetadata | null> {
         select: {
           version: true,
           scheduleRules: true,
+          breakRules: true,
+          creditRules: true,
         },
       },
     },
@@ -56,7 +59,6 @@ async function fetchOfficeMetadata(): Promise<CachedOfficeMetadata | null> {
 
   if (!office) return null;
   const latest = office.policyVersions[0];
-  const schedule = (latest?.scheduleRules as { workStart?: string; workEnd?: string } | null) ?? null;
 
   return {
     id: office.id,
@@ -65,11 +67,23 @@ async function fetchOfficeMetadata(): Promise<CachedOfficeMetadata | null> {
     geofenceRadiusMeters: office.geofenceRadiusMeters,
     maxAccuracyMeters: office.maxAccuracyMeters,
     latestPolicyVersion: latest?.version ?? null,
-    latestPolicySchedule: {
-      start: typeof schedule?.workStart === "string" ? schedule.workStart : "08:00",
-      end: typeof schedule?.workEnd === "string" ? schedule.workEnd : "19:00",
-    },
+    latestPolicySchedule: timelineHours(latest),
   };
+}
+
+const DEFAULT_TIMELINE_HOURS = { start: "08:00", end: "19:00" } as const;
+
+/** The policy's first work window, read the same way as the policy screen. Display only. */
+function timelineHours(
+  policy: Parameters<typeof policyToUiRules>[0] | undefined,
+): CachedOfficeMetadata["latestPolicySchedule"] {
+  if (!policy) return DEFAULT_TIMELINE_HOURS;
+  try {
+    const rules = policyToUiRules(policy);
+    return { start: rules.start, end: rules.end };
+  } catch {
+    return DEFAULT_TIMELINE_HOURS;
+  }
 }
 
 async function fetchDepartments(): Promise<readonly CachedDepartment[]> {
