@@ -56,11 +56,17 @@ no `@claude` trigger, so nobody outside the repository can spend the credit.
 
 **4. Claude QA (experimental)**: the same real-mode setup, seeded by running
 layer 2, then Claude drives a phone-sized browser through the Playwright MCP
-server for up to 80 turns, following `.github/claude/qa-charter.md`. It writes
+server for about 100 turns (hard limit 150; the action fails a run that passes its `--max-turns`), following `.github/claude/qa-charter.md`. It writes
 `qa-output/findings.json` and `summary.md` (artifact `claude-qa-findings`, kept
-30 days). A second job runs `scripts/qa/file-qa-issues.ts`, which opens at most
+30 days). The prompt asks it to test as HR and as an intern and to use most of
+its turns. The artifact also holds `transcript.json`, Claude's full session
+(test data only), because the job log hides it. A second job runs `scripts/qa/file-qa-issues.ts`, which opens at most
 5 issues per night labelled `qa-bot`, skipping any finding already filed (open
-or closed). Anthropic does not document Playwright MCP inside Actions, so
+or closed). Playwright MCP keeps Chromium's sandbox on, so the job first
+allows unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=0`,
+blocked by default on Ubuntu 24.04), then checks that Chromium starts with its
+sandbox and opens the app. If that check fails, or Claude writes
+`qa-output/blocked.md`, the job fails and no issues are filed. Anthropic does not document Playwright MCP inside Actions, so
 treat this layer as a trial: if it cannot drive the browser, turn it off, or
 change the prompt to have Claude read the latest test results and propose new
 Playwright tests instead.
