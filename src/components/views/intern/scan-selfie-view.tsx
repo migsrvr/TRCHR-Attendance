@@ -29,19 +29,20 @@ export function ScanSelfieView({
   onCameraFailed,
 }: ScanSelfieViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [streamReady, setStreamReady] = useState(cameraOff);
+  const [cameraStreamReady, setCameraStreamReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [notReady, setNotReady] = useState(false);
   // Held in a ref so a new callback identity doesn't restart the camera.
   const cameraFailedRef = useRef(onCameraFailed);
-  cameraFailedRef.current = onCameraFailed;
+  const streamReady = cameraOff || cameraStreamReady;
   const actionLabel = action === "TIME_IN" ? "Time in" : "Time out";
 
   useEffect(() => {
-    if (cameraOff) {
-      setStreamReady(true);
-      return;
-    }
+    cameraFailedRef.current = onCameraFailed;
+  }, [onCameraFailed]);
+
+  useEffect(() => {
+    if (cameraOff) return;
     if (typeof navigator === "undefined" || typeof navigator.mediaDevices?.getUserMedia !== "function") {
       cameraFailedRef.current?.();
       return;
@@ -72,7 +73,7 @@ export function ScanSelfieView({
           video.srcObject = mediaStream;
           void video.play().catch(() => {});
         }
-        setStreamReady(true);
+        setCameraStreamReady(true);
       })
       .catch(() => {
         if (!cancelled) cameraFailedRef.current?.();

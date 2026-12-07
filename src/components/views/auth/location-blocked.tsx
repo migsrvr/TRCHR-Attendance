@@ -31,7 +31,7 @@ export function LocationBlocked() {
     setStillOff(null);
     const result = await requestLocationPermission();
     if (result === "granted") {
-      window.location.assign(DONE);
+      window.location.assign(new URL(DONE, window.location.origin).href);
       return;
     }
     setChecking(false);

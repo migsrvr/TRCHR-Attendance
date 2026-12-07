@@ -8,21 +8,22 @@ import { ScanCheckingView } from "@/components/views/intern/scan-checking-view";
 import { ScanReadyView } from "@/components/views/intern/scan-ready-view";
 import { getFreshLocation, LocationError } from "@/lib/device/location";
 import { captureLiveVideoFrame, createSyntheticDevPhotoFrame } from "@/lib/device/photo-capture";
-import {
-  cameraSupport,
-  classifyCameraError,
-  detectInAppBrowser,
-  detectPlatform,
-  type MobilePlatform,
-} from "@/lib/device/platform";
+import { cameraSupport, classifyCameraError } from "@/lib/device/platform";
 import { confirmDecodeHaptic, startQrCamera, type QrCameraHandle } from "@/lib/device/qr-camera";
+import { useDevice } from "@/lib/device/use-device";
 import { createHttpScanApi, type ScanApi, type TodaySummary } from "@/lib/scan/api";
 import { createMockScanApi, type MockScenario } from "@/lib/scan/mock-api";
 import { formatClock, formatShortDate } from "@/lib/ui/format";
 import { newId } from "@/lib/ui/id";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { blockedCopy, failureCopy } from "@/lib/ui/scan-copy";
-import { alignToServerClock, initialScanState, scanReducer, type PhotoCaptureFrame } from "@/lib/ui/scan-state";
+import {
+  alignToServerClock,
+  initialScanState,
+  scanReducer,
+  type PhotoCaptureFrame,
+  type ScanReceipt,
+} from "@/lib/ui/scan-state";
 
 // Tier 4 lazy loading: secondary scan states & dev panel load only when reached.
 const ScanBlockedView = dynamic(
@@ -60,10 +61,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
   const [state, dispatch] = useReducer(scanReducer, context.openSince ? "TIME_OUT" : "TIME_IN", initialScanState);
   const [openSince, setOpenSince] = useState(context.openSince);
   const [summary, setSummary] = useState<TodaySummary | null | "error">(null);
-  const [device, setDevice] = useState<{ platform: MobilePlatform; inApp: string | null }>({
-    platform: "other",
-    inApp: null,
-  });
+  const device = useDevice();
   const [pageVisible, setPageVisible] = useState(true);
   const [wallPosterFrame, setWallPosterFrame] = useState<PhotoCaptureFrame | null>(null);
   const [selfieFrame, setSelfieFrame] = useState<PhotoCaptureFrame | null>(null);
@@ -72,21 +70,11 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
   const intentReceivedAtRef = useRef(0);
   const cameraOff = mock?.cameraOff ?? false;
 
-  // Reset captured frames whenever returning to the scanner.
-  useEffect(() => {
-    if (state.status === "starting" || state.status === "ready") {
-      setWallPosterFrame(null);
-      setSelfieFrame(null);
-    }
-  }, [state.status]);
-
-  // Platform is only knowable in the browser.
-  useEffect(() => {
-    setDevice({
-      platform: detectPlatform(navigator.userAgent, navigator.maxTouchPoints),
-      inApp: detectInAppBrowser(navigator.userAgent),
-    });
-  }, []);
+  const resetToScanner = (event: { type: "reset" } | { type: "retry-camera" }) => {
+    setWallPosterFrame(null);
+    setSelfieFrame(null);
+    dispatch(event);
+  };
 
   // Release the camera when the intern switches apps; iOS would black it out anyway.
   useEffect(() => {
@@ -163,6 +151,16 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
     const timer =
       state.step === "location" ? undefined : setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+    const commitSavedReceipt = (receipt: ScanReceipt) => {
+      if (receipt.action === "TIME_IN") {
+        setOpenSince(formatClock(new Date(receipt.receivedAtUtc), context.timeZone));
+      } else {
+        setOpenSince(null);
+        setSummary(null);
+      }
+      dispatch({ type: "saved", receipt });
+    };
+
     const run = async () => {
       try {
         if (state.step === "intent") {
@@ -182,7 +180,8 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
         } else if (state.rechecking) {
           const receipt = await api.getReceipt(state.requestKey, controller.signal);
           if (cancelled) return;
-          dispatch(receipt ? { type: "saved", receipt } : { type: "failed", failure: { reason: "not-saved" } });
+          if (receipt) commitSavedReceipt(receipt);
+          else dispatch({ type: "failed", failure: { reason: "not-saved" } });
         } else if (state.intent && state.location && selfieFrame) {
           const result = await api.submitScan(
             {
@@ -197,7 +196,8 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
             controller.signal,
           );
           if (cancelled) return;
-          dispatch(result.ok ? { type: "saved", receipt: result.value } : { type: "failed", failure: result.failure });
+          if (result.ok) commitSavedReceipt(result.value);
+          else dispatch({ type: "failed", failure: result.failure });
         }
       } catch (error) {
         if (cancelled) return;
@@ -218,17 +218,11 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
       if (timer) clearTimeout(timer);
       controller.abort();
     };
-  }, [state, api, selfieFrame, wallPosterFrame]);
+  }, [state, api, selfieFrame, wallPosterFrame, context.timeZone]);
 
-  // After a save: keep the identity card current and fetch today's totals for a Time out.
+  // After a Time out save: fetch today's credited totals from the server.
   useEffect(() => {
-    if (state.status !== "saved") return;
-    if (state.receipt.action === "TIME_IN") {
-      setOpenSince(formatClock(new Date(state.receipt.receivedAtUtc), context.timeZone));
-      return;
-    }
-    setOpenSince(null);
-    setSummary(null);
+    if (state.status !== "saved" || state.receipt.action === "TIME_IN") return;
     let cancelled = false;
     const controller = new AbortController();
     api
@@ -239,7 +233,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
       cancelled = true;
       controller.abort();
     };
-  }, [state, api, context.timeZone]);
+  }, [state, api]);
 
   const identity = {
     name: context.internName,
@@ -330,12 +324,17 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
           name={context.internName}
           timeZone={context.timeZone}
           summary={summary}
-          onDone={() => dispatch({ type: "reset" })}
+          onDone={() => resetToScanner({ type: "reset" })}
         />
       );
       break;
     case "failed":
-      body = <ScanFailedView copy={failureCopy(state.failure, state.attempted)} onReset={() => dispatch({ type: "reset" })} />;
+      body = (
+        <ScanFailedView
+          copy={failureCopy(state.failure, state.attempted)}
+          onReset={() => resetToScanner({ type: "reset" })}
+        />
+      );
       break;
     case "unconfirmed":
       body = (
@@ -354,7 +353,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
           onRetry={() => {
             // Browsers often keep a denial until the page reloads, on iOS especially.
             if (reason === "camera-denied" || reason === "location-denied") window.location.reload();
-            else dispatch({ type: "retry-camera" });
+            else resetToScanner({ type: "retry-camera" });
           }}
         />
       );

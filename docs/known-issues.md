@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
 
 ## Open bugs
 
@@ -20,6 +20,10 @@ Last updated: 2026-12-04.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix-eslint-next16-clean`: clear Next.js 16 and React 19 lint warnings
+- Reworked `useDevice` to `useSyncExternalStore`, deduplicated device state in `scan-client.tsx`, moved synchronous post-scan/reset state updates out of `useEffect` in `scan-client.tsx`, `scan-selfie-view.tsx` and `qr-print.tsx`, synced `cameraFailedRef` inside `useEffect`, resolved full-reload destinations against `window.location.origin`, and named the PostCSS default export.
+- Promoted `react-hooks/set-state-in-effect` and `react-hooks/refs` in `eslint.config.mjs` from `"warn"` to `"error"`.
 
 ### `it-role`: IT role
 - New role `IT` (migration `0002_it_role`). IT sees every HR page, report, export and the audit log, and manages accounts: add interns, send setup and reset links, sign out, disable, delete interns, and manage HR accounts. IT cannot review corrections, ask for corrections, change offices, QR posters, policies or departments, edit internships, or see scan photos.

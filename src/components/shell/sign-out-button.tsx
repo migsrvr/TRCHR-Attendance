@@ -28,7 +28,7 @@ export function SignOutButton({
       const api = isMock ? createMockAuthApi({ delayMs: 100 }) : createHttpAuthApi();
       await api.signOut();
     } finally {
-      window.location.assign("/sign-in");
+      window.location.assign(new URL("/sign-in", window.location.origin).href);
     }
   }
 
