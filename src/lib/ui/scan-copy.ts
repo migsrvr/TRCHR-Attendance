@@ -65,7 +65,7 @@ export function failureCopy(failure: FailureDetail, attempted: ScanAction): Fail
       return {
         ...base,
         headline: "You're outside the office area",
-        body: "Nothing was sent to HR.",
+        body: "HR can see this attempt.",
         facts: geofenceFacts(failure),
         tips: [
           "Walk to the office entrance where the QR codes are posted.",

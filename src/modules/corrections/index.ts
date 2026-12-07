@@ -25,6 +25,7 @@ import { canonicalPayloadHash, getDbErrorCode, withTransientDbRetry } from "@/li
 import { hrReasonLabel, type CorrectionReason, type RecordedDay } from "@/lib/ui/correction-form";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
+import { scanRefusalLabel, scanWarningLabels } from "@/lib/ui/scan-flags";
 import type {
   CorrectionDetailVM,
   CorrectionMessageVM,
@@ -1250,22 +1251,7 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
         selfieSha256?: string;
         wallPosterDataUrl?: string;
       } | null;
-      const flags = scan.validationFlags as {
-        sharedDeviceWarning?: boolean;
-        sharedWithInternName?: string;
-        gpsWarnings?: string[];
-      } | null;
-      const securityWarnings: string[] = [];
-      if (flags?.sharedDeviceWarning) {
-        securityWarnings.push(
-          flags.sharedWithInternName
-            ? `Shared device with ${flags.sharedWithInternName} (<12h)`
-            : "Shared device detected (<12h)",
-        );
-      }
-      if (flags?.gpsWarnings?.includes("ZERO_JITTER_COORDINATES")) {
-        securityWarnings.push("Zero-jitter identical GPS coordinates");
-      }
+      const securityWarnings = scanWarningLabels(scan.validationFlags);
       return {
         action: scan.actionSnapshot === "TIME_IN" ? "Time in" : "Time out",
         time: formatClock(scan.receivedAtUtc, timeZone, { seconds: true }),
@@ -1274,6 +1260,7 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
         radiusM: Math.round(ev?.geofenceRadiusMeters ?? req.internship.office.geofenceRadiusMeters),
         accuracyM: Math.round(ev?.accuracyMeters ?? 0),
         accepted: scan.validationStatus === "ACCEPTED",
+        refusalReason: scanRefusalLabel(scan.validationStatus, scan.validationFlags),
         photoDataUrl: ev?.selfieDataUrl ? `/api/v1/hr/scans/${scan.id}/photo?kind=selfie` : undefined,
         wallPosterDataUrl: ev?.wallPosterDataUrl ? `/api/v1/hr/scans/${scan.id}/photo?kind=wall` : undefined,
         photoSha256: ev?.selfieSha256,

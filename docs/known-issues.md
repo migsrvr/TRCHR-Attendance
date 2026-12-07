@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
 
 ## Open bugs
 
@@ -13,6 +13,8 @@ Last updated: 2026-12-04.
 ## Known limits (by design or deferred)
 
 - The server cannot prove a selfie is live or real. HR reviewing photos is the real check.
+- The server trusts the location and photo details the phone reports. A fake-GPS app, or a photo of a poster plus a hand-made request, can be credited from anywhere. An office Wi-Fi check is planned (`feat/office-network-check`).
+- With the default 60 m radius, honest scans from the sidewalk or parking lot (about 35–55 m from the pin) pass. The owner accepted this.
 - HR cannot edit attendance directly; changes go through intern correction requests.
 - Rate limits are in memory, so each Vercel instance counts separately.
 - Runs on free tiers (Vercel Hobby, Neon Free). Limits and the accepted terms risk are in `docs/vercel-deployment.md`.
@@ -20,6 +22,14 @@ Last updated: 2026-12-04.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix/scan-validation-gaps`: scan checks and what HR sees
+- Two saves racing with one scan attempt (intent) were both processed, and each stored a scan row. The intent is now read again after the internship lock, so the second gets `INTENT_CONSUMED`.
+- A Time in saved just after the internship ended (scan before midnight, save after) was accepted. The end date is now checked again at save. The save also re-checks that the poster belongs to the intern's office.
+- The intern profile labelled every refused scan "Outside office area", and hid the count for interns with no sessions yet. It now lists the last 10 refused scans with the real reason, distance and accuracy (`scanRefusalLabel` in `src/lib/ui/scan-flags.ts`), and the correction review shows the reason too. Scan warnings are built in the same file.
+- The "outside" screen told the intern "Nothing was sent to HR", but the photos and location are kept. It now says "HR can see this attempt."
+- Office radius and accuracy limits live only in `src/lib/ui/office-limits.ts`; the seed now checks them too (a typo like 6000 m used to be stored).
+- New tests: `tests/integration/postgres-scan-validation.test.ts` (outside, edge, intent rules, poster changes, end date, profile reasons) and a real-mode scan from 2 km away.
 
 ### `it-role`: IT role
 - New role `IT` (migration `0002_it_role`). IT sees every HR page, report, export and the audit log, and manages accounts: add interns, send setup and reset links, sign out, disable, delete interns, and manage HR accounts. IT cannot review corrections, ask for corrections, change offices, QR posters, policies or departments, edit internships, or see scan photos.
@@ -94,6 +104,8 @@ Last updated: 2026-12-04.
 
 ## Lessons (things that caused bugs here)
 
+- **What the phone sends is a claim, not proof.** Location, its timestamp and the photo checks are all reported by the phone. Treat them as help for honest phones; anything meant to stop cheating needs something the phone cannot fake.
+- **Read a row again after taking the lock.** A value read before `FOR UPDATE` may be out of date once the lock is held (the scan intent race).
 - **One source of truth for rules shared by screen and server.** Password lengths live only in `src/lib/ui/password.ts`.
 - **Never report an unknown server error as a connection problem.** "network" in `src/lib/auth/client-api.ts` means no reply arrived.
 - **Sample-data tests do not exercise the real routes.** `npm run test:e2e` uses mock APIs. Anything touching auth, scanning or the database needs a test in `tests/e2e-real/` (`npm run test:e2e:real`).

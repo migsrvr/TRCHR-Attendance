@@ -117,6 +117,13 @@ describe("InternProfileView", () => {
     expect(dialog).toMatch(/<button[^>]*disabled=""[^>]*>Delete intern<\/button>/);
   });
 
+  it("lists refused scans with the reason, distance and accuracy", async () => {
+    const html = renderToStaticMarkup(<InternProfileView data={(await getInternProfile("ana-reyes"))!} mock />);
+    expect(html).toContain("Refused scans");
+    expect(html).toContain("Location not precise enough");
+    expect(html).toContain("48 m · ±31 m");
+  });
+
   it("works for an intern without detailed records", async () => {
     const html = renderToStaticMarkup(<InternProfileView data={(await getInternProfile("bea-santos"))!} mock />);
     expect(html).toContain("Bea Santos");

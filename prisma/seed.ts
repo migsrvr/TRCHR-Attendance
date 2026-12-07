@@ -13,6 +13,8 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "better-auth/crypto";
 
+import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS, officeLimitProblem } from "../src/lib/ui/office-limits";
+
 const prisma = new PrismaClient();
 
 function requireEnv(name: string): string {
@@ -59,7 +61,19 @@ async function main(): Promise<void> {
 
   const geofenceRadiusMeters = parsePositiveInt("BOOTSTRAP_OFFICE_RADIUS_METERS", 60);
   const maxAccuracyMeters = parsePositiveInt("BOOTSTRAP_OFFICE_MAX_ACCURACY_METERS", 25);
-  if (maxAccuracyMeters >= geofenceRadiusMeters) {
+  // The same limits as the HR setup screen: a typo like 6000 would let almost any scan pass.
+  const limitProblem = officeLimitProblem(geofenceRadiusMeters, maxAccuracyMeters);
+  if (limitProblem === "radius") {
+    throw new Error(
+      `BOOTSTRAP_OFFICE_RADIUS_METERS must be between ${OFFICE_RADIUS_LIMITS.min} and ${OFFICE_RADIUS_LIMITS.max}`,
+    );
+  }
+  if (limitProblem === "accuracy") {
+    throw new Error(
+      `BOOTSTRAP_OFFICE_MAX_ACCURACY_METERS must be between ${OFFICE_ACCURACY_LIMITS.min} and ${OFFICE_ACCURACY_LIMITS.max}`,
+    );
+  }
+  if (limitProblem === "accuracy-not-below-radius") {
     throw new Error("BOOTSTRAP_OFFICE_MAX_ACCURACY_METERS must be smaller than BOOTSTRAP_OFFICE_RADIUS_METERS");
   }
 

@@ -153,6 +153,12 @@ function EvidenceCard({ data, showPhotos }: { data: ReviewDetailVM; showPhotos: 
               <dd>
                 <StatusMark kind={{ type: "scan", value: scan.accepted ? "ACCEPTED" : "REJECTED" }} audience="hr" />
               </dd>
+              {scan.refusalReason ? (
+                <>
+                  <dt className="text-muted-foreground">Reason</dt>
+                  <dd>{scan.refusalReason}</dd>
+                </>
+              ) : null}
             </dl>
           </div>
           {(scan.photoDataUrl || scan.wallPosterDataUrl) && !showPhotos ? (

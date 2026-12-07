@@ -79,6 +79,30 @@ test.describe("Real mode: attendance", () => {
     expect(csv).toMatch(new RegExp(`^${today},`, "m"));
   });
 
+  test("a scan 2 km from the office is refused and HR sees why", async ({ page }, testInfo) => {
+    const intern = newIntern("Far Scan");
+
+    await signInAsHr(page);
+    const internId = await createInternViaApi(page.request, intern, officeToday());
+    const camera = path.join(cameraDir, "far-time-in.y4m");
+    writeCameraFile(camera, await posterFrame(page, "Time in"));
+
+    await withPhone(testInfo, "Far phone", { cameraFile: camera, jitterMeters: 2_000 }, async (phone) => {
+      await finishInternSetup(phone.page, setupLinkFrom(await waitForMail(intern.email)), "Far-pass-2026");
+      await phone.page.goto("/scan");
+      await expect(phone.page.getByRole("heading", { name: "Take a quick selfie to save Time in" })).toBeVisible();
+      await takeFreshFix(phone.context, 2_000);
+      await phone.page.getByTestId("confirm-selfie-btn").click();
+      await expect(phone.page.getByText("You're outside the office area")).toBeVisible({ timeout: 30_000 });
+      await expect(phone.page.getByText("No Time in was recorded.")).toBeVisible();
+    });
+
+    await page.goto(`/hr/interns/${internId}`);
+    const refused = page.getByRole("region", { name: "Refused scans" });
+    await expect(refused).toContainText("Outside office area");
+    await expect(refused).toContainText(/\d{4} m · ±12 m/);
+  });
+
   test("a poster already in view when the camera opens is read", async ({ page }, testInfo) => {
     const intern = newIntern("Instant Scan");
 

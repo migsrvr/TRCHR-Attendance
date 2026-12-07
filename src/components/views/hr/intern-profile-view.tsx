@@ -216,9 +216,35 @@ export function InternProfileView({
               <Stat
                 label="Rejected scans"
                 value={String(stats.rejectedScans)}
-                sub={stats.lastRejectedScan ? `${formatShortDate(stats.lastRejectedScan.dateIso)} · ${stats.lastRejectedScan.reason}` : undefined}
+                sub={stats.refusedScans[0] ? `${formatShortDate(stats.refusedScans[0].dateIso)} · ${stats.refusedScans[0].reason}` : undefined}
               />
             </dl>
+          ) : null}
+
+          {stats?.refusedScans.length ? (
+            <Card labelledBy="profile-refused-title">
+              <CardHeader id="profile-refused-title" title="Refused scans" />
+              <ul className="px-5 pb-4 text-[13px] leading-[18px]">
+                {stats.refusedScans.map((scan, index) => (
+                  <li
+                    key={`${scan.dateIso}-${scan.time}-${index}`}
+                    className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 last:border-b-0"
+                  >
+                    <span>
+                      <span className="font-mono">
+                        {formatShortDate(scan.dateIso)} {scan.time}
+                      </span>{" "}
+                      · {scan.reason}
+                    </span>
+                    {scan.distanceM !== undefined ? (
+                      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                        {scan.distanceM} m{scan.accuracyM !== undefined ? ` · ±${scan.accuracyM} m` : ""}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </Card>
           ) : null}
 
           <Card labelledBy="profile-internship-title">

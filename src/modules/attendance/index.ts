@@ -24,6 +24,7 @@ import type { TodaySummary } from "@/lib/scan/api";
 import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
+import { scanWarningLabels } from "@/lib/ui/scan-flags";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { REVIEW_THRESHOLD_WORKDAYS, type StatusKind } from "@/lib/ui/status";
 import { clockToMinutes } from "@/lib/ui/timeline";
@@ -354,19 +355,20 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
           return { httpStatus, body, replayed: false };
         };
 
-        // Load and lock intent
-        const intent = await tx.scanIntent.findUnique({
+        // Find the intent, then lock parent Internship first, then session if OUT
+        const foundIntent = await tx.scanIntent.findUnique({
           where: { id: input.intentId },
+          select: { actorId: true, internshipId: true, expectedSessionId: true },
         });
-        if (!intent || intent.actorId !== input.actorId) {
+        if (!foundIntent || foundIntent.actorId !== input.actorId) {
           throw new AppError(404, "INTENT_NOT_FOUND", "Scan intent not found.", false);
         }
-
-        // Lock parent Internship first, then session if OUT
-        await tx.$queryRaw`SELECT id FROM "internship" WHERE id = ${intent.internshipId}::uuid FOR UPDATE`;
-        if (intent.expectedSessionId) {
-          await tx.$queryRaw`SELECT id FROM "attendance_session" WHERE id = ${intent.expectedSessionId}::uuid FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM "internship" WHERE id = ${foundIntent.internshipId}::uuid FOR UPDATE`;
+        if (foundIntent.expectedSessionId) {
+          await tx.$queryRaw`SELECT id FROM "attendance_session" WHERE id = ${foundIntent.expectedSessionId}::uuid FOR UPDATE`;
         }
+        // Read it again under the lock: a save that held the lock may have just used it.
+        const intent = await tx.scanIntent.findUniqueOrThrow({ where: { id: input.intentId } });
 
         // Read DB time AFTER acquiring locks so lock wait cannot backdate attendance
         const [clockRow] = await tx.$queryRaw<{ now: Date }[]>`SELECT NOW() AS now`;
@@ -406,6 +408,7 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
 
         if (
           !checkpoint ||
+          checkpoint.officeId !== internship.officeId ||
           !checkpoint.active ||
           checkpoint.credentialVersion !== intent.credentialVersion ||
           (checkpoint.credentialExpiresAtUtc && checkpoint.credentialExpiresAtUtc <= serverNow)
@@ -641,6 +644,22 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
         let crossMidnight = false;
 
         if (intent.actionSnapshot === "TIME_IN") {
+          // Checked again here: the internship can end between the scan and the save (midnight).
+          const gate = internshipDateGate(todayIso, internship.startDate, internship.endDate);
+          if (gate !== "OK") {
+            const code = gate === "NOT_STARTED" ? "INTERNSHIP_NOT_STARTED" : "INTERNSHIP_ENDED";
+            return finalize(
+              409,
+              code,
+              makeTerminalErrorBody(
+                code,
+                gate === "NOT_STARTED" ? "Your internship has not started yet." : "Your internship has ended.",
+                input.correlationId,
+              ),
+              intent.id,
+            );
+          }
+
           // Pin day policy from existing session on todayIso or latest effective published policy
           const existingDaySession = await tx.attendanceSession.findFirst({
             where: { internshipId: internship.id, attendanceDate: todayDate },
@@ -1565,22 +1584,7 @@ export async function listSessionsByDay(filters: {
         selfieSha256?: string;
         wallPosterDataUrl?: string;
       } | null;
-      const flags = scan.validationFlags as {
-        sharedDeviceWarning?: boolean;
-        sharedWithInternName?: string;
-        gpsWarnings?: string[];
-      } | null;
-      const securityWarnings: string[] = [];
-      if (flags?.sharedDeviceWarning) {
-        securityWarnings.push(
-          flags.sharedWithInternName
-            ? `Shared device with ${flags.sharedWithInternName} (<12h)`
-            : "Shared device detected (<12h)",
-        );
-      }
-      if (flags?.gpsWarnings?.includes("ZERO_JITTER_COORDINATES")) {
-        securityWarnings.push("Zero-jitter identical GPS coordinates");
-      }
+      const securityWarnings = scanWarningLabels(scan.validationFlags);
       const scanDateIso = officeDateIso(scan.receivedAtUtc, timeZone);
       return {
         action: scan.actionSnapshot === "TIME_IN" ? "IN" : "OUT",

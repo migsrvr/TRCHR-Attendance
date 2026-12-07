@@ -88,8 +88,22 @@ In fixture mode these use a mock instead of Better Auth, so nothing is saved:
 ## 4. Against the real server (before the pilot)
 
 - [ ] A real Time in and Time out at the entrance, from the printed posters.
-- [ ] A scan from outside the office area is refused.
 - [ ] A phone whose clock is a few minutes off can still scan.
+
+### Outside the building
+
+Use a test intern and the printed posters. Before you start, open Setup and check the office pin is on the entrance (paste it into a map) and note the radius and accuracy (default 60 m and ±25 m). A scan passes only when the distance plus the accuracy fits inside the radius.
+
+- [ ] At the poster: Time in saves. In HR Attendance, the day shows the distance (usually under 20 m).
+- [ ] 10–30 m outside the door: it may save. That is by design with a 60 m radius.
+- [ ] 60–90 m away (next building): "Your location isn't precise enough".
+- [ ] 150 m or more away: "You're outside the office area", and no Time in on Home.
+- [ ] From home, with a photo of the poster: refused. The intern's HR profile lists it under **Refused scans** with the reason, distance and accuracy.
+- [ ] Precise location off (iPhone: Precise Location; Android: Approximate): near the office, "Your location isn't precise enough".
+- [ ] Selfie screen left open for more than 3 minutes, then confirmed: "Your scan wasn't saved", nothing recorded.
+- [ ] A rotated poster (Setup → rotate) scanned from the old print: "This code is no longer valid".
+
+The server trusts the location the phone reports, so a fake-GPS app can still pass from anywhere. HR checking the selfie is the real check (see `known-issues.md`).
 - [ ] HR sees both photos and the distance on the record.
 - [ ] `/privacy` opens without signing in.
 

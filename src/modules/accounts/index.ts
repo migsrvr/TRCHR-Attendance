@@ -27,6 +27,7 @@ import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { DEFAULT_REQUIRED_HOURS } from "@/lib/ui/intern-form";
 import { checkPassword } from "@/lib/ui/password";
+import { scanRefusalLabel } from "@/lib/ui/scan-flags";
 import type { StatusKind } from "@/lib/ui/status";
 import type {
   DepartmentRowVM,
@@ -37,6 +38,7 @@ import type {
   InternListRowVM,
   InternListVM,
   InternProfileVM,
+  RefusedScanVM,
   SetupLinkVM,
 } from "@/lib/ui/view-models";
 import { aggregateDayCredits, dateToIso, policyToUiRules } from "@/modules/attendance/credit";
@@ -1089,12 +1091,6 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
               include: { policyVersion: true, corrections: { orderBy: { submittedAtUtc: "desc" }, take: 1 } },
               orderBy: [{ attendanceDate: "desc" }, { effectiveTimeInUtc: "asc" }],
             },
-            scans: {
-              where: { validationStatus: { in: ["REJECTED", "UNCERTAIN"] } },
-              select: { receivedAtUtc: true, validationStatus: true },
-              orderBy: { receivedAtUtc: "desc" },
-              take: 1,
-            },
             _count: {
               select: {
                 scans: { where: { validationStatus: { in: ["REJECTED", "UNCERTAIN"] } } },
@@ -1119,6 +1115,27 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
   const now = new Date();
   const todayIso = officeDateIso(now, timeZone);
   const nowClock = formatClock(now, timeZone);
+
+  // Only the fields shown: location_evidence also holds the scan photos.
+  const refusedRows = await prisma.$queryRaw<
+    { receivedAtUtc: Date; validationStatus: "REJECTED" | "UNCERTAIN"; validationFlags: unknown; distance: number | null; accuracy: number | null }[]
+  >`
+    SELECT received_at_utc AS "receivedAtUtc",
+           validation_status AS "validationStatus",
+           validation_flags AS "validationFlags",
+           (location_evidence->>'distanceMeters')::float8 AS distance,
+           (location_evidence->>'accuracyMeters')::float8 AS accuracy
+    FROM attendance_scan
+    WHERE internship_id = ${internship.id}::uuid AND validation_status IN ('REJECTED', 'UNCERTAIN')
+    ORDER BY received_at_utc DESC
+    LIMIT 10`;
+  const refusedScans: RefusedScanVM[] = refusedRows.map((row) => ({
+    dateIso: officeDateIso(row.receivedAtUtc, timeZone),
+    time: formatClock(row.receivedAtUtc, timeZone),
+    reason: scanRefusalLabel(row.validationStatus, row.validationFlags) ?? "Refused",
+    ...(row.distance !== null ? { distanceM: Math.round(row.distance) } : {}),
+    ...(row.accuracy !== null ? { accuracyM: Math.round(row.accuracy) } : {}),
+  }));
 
   const credits = aggregateDayCredits(
     internship.sessions.map((s) => ({
@@ -1182,7 +1199,6 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
   );
   const approvedCount = internship.correctionRequests.filter((c) => c.status === "APPROVED").length;
   const rejectedCount = internship.correctionRequests.filter((c) => c.status === "REJECTED").length;
-  const lastRejected = internship.scans[0];
   const rejectedScanCount = internship._count.scans;
 
   const assignments =
@@ -1233,7 +1249,7 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
       pendingCreditMinutes: 0,
     },
     stats:
-      internship.sessions.length > 0 || internship.correctionRequests.length > 0
+      internship.sessions.length > 0 || internship.correctionRequests.length > 0 || rejectedScanCount > 0
         ? {
             daysAttended: credits.byDate.size,
             corrections: {
@@ -1243,12 +1259,7 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
               open: openCorrections.length,
             },
             rejectedScans: rejectedScanCount,
-            lastRejectedScan: lastRejected
-              ? {
-                  dateIso: officeDateIso(lastRejected.receivedAtUtc, timeZone),
-                  reason: lastRejected.validationStatus === "UNCERTAIN" ? "Location uncertain" : "Outside office area",
-                }
-              : undefined,
+            refusedScans,
           }
         : undefined,
     policyLabel: latestPolicy ? `Policy v${latestPolicy.version}` : "No active policy",

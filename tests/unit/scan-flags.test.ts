@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+
+import { scanRefusalLabel, scanWarningLabels } from "@/lib/ui/scan-flags";
+
+describe("scanRefusalLabel", () => {
+  it.each([
+    ["OUTSIDE_GEOFENCE", "REJECTED", "Outside office area"],
+    ["LOCATION_UNCERTAIN", "UNCERTAIN", "Location not precise enough"],
+    ["LOCATION_SPOOF_SUSPECTED", "REJECTED", "Location looked faked"],
+    ["LOCATION_PRE_INTENT", "REJECTED", "Old location"],
+    ["LOCATION_STALE", "REJECTED", "Old location"],
+    ["PHOTO_BLANK_FRAME", "REJECTED", "Photo problem"],
+    ["PHOTO_TAMPERED", "REJECTED", "Photo problem"],
+    ["PHOTO_EVIDENCE_REQUIRED", "REJECTED", "Photo problem"],
+  ] as const)("names %s plainly", (code, status, label) => {
+    expect(scanRefusalLabel(status, { code })).toBe(label);
+  });
+
+  it("is empty for accepted scans", () => {
+    expect(scanRefusalLabel("ACCEPTED", { code: "OUTSIDE_GEOFENCE" })).toBeUndefined();
+  });
+
+  it("falls back on the status when an old row has no code", () => {
+    expect(scanRefusalLabel("UNCERTAIN", null)).toBe("Location not precise enough");
+    expect(scanRefusalLabel("REJECTED", {})).toBe("Refused");
+  });
+});
+
+describe("scanWarningLabels", () => {
+  it("lists shared-device and identical-coordinate warnings", () => {
+    expect(
+      scanWarningLabels({
+        sharedDeviceWarning: true,
+        sharedWithInternName: "Ana Cruz",
+        gpsWarnings: ["ZERO_JITTER_COORDINATES"],
+      }),
+    ).toEqual(["Shared device with Ana Cruz (<12h)", "Zero-jitter identical GPS coordinates"]);
+    expect(scanWarningLabels({ sharedDeviceWarning: true })).toEqual(["Shared device detected (<12h)"]);
+  });
+
+  it("is empty when there is nothing to flag", () => {
+    expect(scanWarningLabels(null)).toEqual([]);
+    expect(scanWarningLabels({ photoVerified: true })).toEqual([]);
+  });
+});

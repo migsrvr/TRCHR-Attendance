@@ -4,6 +4,7 @@ import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
+import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS } from "@/lib/ui/office-limits";
 import { updateOfficeSettings } from "@/modules/offices";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +12,8 @@ export const dynamic = "force-dynamic";
 const bodySchema = z
   .object({
     expectedConfigVersion: z.number().int().positive().optional(),
-    radiusM: z.number().int().min(10).max(500),
-    maxAccuracyM: z.number().int().min(5).max(100),
+    radiusM: z.number().int().min(OFFICE_RADIUS_LIMITS.min).max(OFFICE_RADIUS_LIMITS.max),
+    maxAccuracyM: z.number().int().min(OFFICE_ACCURACY_LIMITS.min).max(OFFICE_ACCURACY_LIMITS.max),
     latitude: z.number().finite().min(-90).max(90).optional(),
     longitude: z.number().finite().min(-180).max(180).optional(),
     timezone: z.string().min(3).max(80).optional(),

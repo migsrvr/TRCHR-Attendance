@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { createHttpSetupApi, createMockSetupApi } from "@/lib/setup/api";
+import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS, officeLimitProblem } from "@/lib/ui/office-limits";
 import type { OfficeSetupVM } from "@/lib/ui/view-models";
 
 const INPUT = "h-9 w-24 rounded-btn border border-border bg-card px-3 font-mono text-sm text-foreground aria-[invalid=true]:border-attn";
@@ -26,9 +27,14 @@ function validate(
   timezone: string,
 ): OfficeFormErrors {
   const errors: OfficeFormErrors = {};
-  if (!Number.isInteger(radius) || radius < 10 || radius > 500) errors.radius = "Use 10 to 500 metres.";
-  if (!Number.isInteger(accuracy) || accuracy < 5 || accuracy > 100) errors.accuracy = "Use 5 to 100 metres.";
-  else if (!errors.radius && accuracy >= radius) errors.accuracy = "Must be smaller than the radius, or no scan could pass.";
+  if (!Number.isInteger(radius) || radius < OFFICE_RADIUS_LIMITS.min || radius > OFFICE_RADIUS_LIMITS.max) {
+    errors.radius = `Use ${OFFICE_RADIUS_LIMITS.min} to ${OFFICE_RADIUS_LIMITS.max} metres.`;
+  }
+  if (!Number.isInteger(accuracy) || accuracy < OFFICE_ACCURACY_LIMITS.min || accuracy > OFFICE_ACCURACY_LIMITS.max) {
+    errors.accuracy = `Use ${OFFICE_ACCURACY_LIMITS.min} to ${OFFICE_ACCURACY_LIMITS.max} metres.`;
+  } else if (!errors.radius && officeLimitProblem(radius, accuracy) === "accuracy-not-below-radius") {
+    errors.accuracy = "Must be smaller than the radius, or no scan could pass.";
+  }
 
   if (latitudeText.trim() !== "") {
     const lat = Number(latitudeText);
