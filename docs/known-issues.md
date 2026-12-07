@@ -25,6 +25,9 @@ Last updated: 2026-12-07.
 - The 12 Next.js 16 lint warnings are gone, and these rules are now errors: `react-hooks/set-state-in-effect`, `react-hooks/refs`, `@next/next/no-location-assign-relative-destination` and `import/no-anonymous-default-export`.
 - The scan page now clears its photos when Done or Try again is tapped, not in an effect. A wall photo still being taken at that moment could then land on the next scan; `createLatestOnly` (`src/lib/ui/latest-only.ts`) drops it.
 - `useDevice` now uses `useSyncExternalStore`. New tests: Time in, Done, Time out on one page (`tests/e2e`), Done then the IN poster again (`tests/e2e-real`), and `useDevice` in the browser.
+### `fix-staff-account-races`: concurrent staff disables and first-IT invites
+- Two people disabling accounts at the same moment could switch off the last active HR or IT account, and two HR users inviting the first IT account at the same moment could both succeed because `mayInviteIt` ran outside the transaction.
+- `setHrUserStatus` (when disabling) and `inviteHrUser` (when inviting IT) now take a transaction-scoped PostgreSQL advisory lock per staff role (`pg_advisory_xact_lock(hashtext('trchr:staff_role:' || role))`) inside `prisma.$transaction` before counting remaining active accounts or checking `mayInviteIt`.
 
 ### `it-role`: IT role
 - New role `IT` (migration `0002_it_role`). IT sees every HR page, report, export and the audit log, and manages accounts: add interns, send setup and reset links, sign out, disable, delete interns, and manage HR accounts. IT cannot review corrections, ask for corrections, change offices, QR posters, policies or departments, edit internships, or see scan photos.
