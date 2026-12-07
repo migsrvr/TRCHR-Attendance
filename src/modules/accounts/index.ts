@@ -1428,6 +1428,16 @@ const STAFF_ROLES: StaffRole[] = ["HR", "IT"];
 const isStaffRole = (role: UserRole): role is StaffRole => role === "HR" || role === "IT";
 
 /**
+ * Serializes role-wide staff membership checks (such as keeping at least one
+ * active HR/IT account and inviting the very first IT account) across concurrent
+ * transactions, including when zero rows for that role exist yet.
+ */
+async function lockStaffRole(tx: Prisma.TransactionClient, role: StaffRole): Promise<void> {
+  const key = `trchr:staff_role:${role}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+}
+
+/**
  * Only IT invites IT, except the very first IT account: HR may invite it while
  * no IT account exists (or all are disabled), so the role can be set up.
  */
@@ -1520,12 +1530,18 @@ export async function inviteHrUser(input: {
     throw new AppError(400, "VALIDATION_ERROR", "Valid name and email are required.", false);
   }
   const role: StaffRole = input.role ?? "HR";
-  const allowed = role === "IT" ? await mayInviteIt(prisma, input.actorRole) : canManageStaff(input.actorRole, role);
-  if (!allowed) {
-    throw new AppError(403, "FORBIDDEN", "Only IT can invite IT accounts once the first one is set up.", false);
+  if (role !== "IT" && !canManageStaff(input.actorRole, role)) {
+    throw new AppError(403, "FORBIDDEN", "You do not have permission to invite staff accounts.", false);
   }
 
   const txResult = await prisma.$transaction(async (tx) => {
+    if (role === "IT") {
+      await lockStaffRole(tx, "IT");
+      if (!(await mayInviteIt(tx, input.actorRole))) {
+        throw new AppError(403, "FORBIDDEN", "Only IT can invite IT accounts once the first one is set up.", false);
+      }
+    }
+
     const existing = await tx.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
       throw new AppError(409, "EMAIL_TAKEN", "That email already has an account.", false);
@@ -1671,6 +1687,7 @@ export async function setHrUserStatus(input: {
       if (target.id === input.actorId) {
         throw new AppError(409, "CANNOT_DISABLE_SELF", "You cannot disable your own account.", false);
       }
+      await lockStaffRole(tx, target.role);
       // HR runs attendance and only IT manages IT, so neither may lose its last active account.
       const otherActiveCount = await tx.user.count({
         where: { role: target.role, status: "ACTIVE", id: { not: target.id } },
