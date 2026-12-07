@@ -104,4 +104,59 @@ describe.skipIf(!TEST_DB_URL)("PostgreSQL IT role", () => {
     await setStatus(keep!.id, "IT", helper.id, "DISABLED");
     await expect(setStatus(helper.id, "IT", keep!.id, "DISABLED")).rejects.toMatchObject({ code: "LAST_ACTIVE_IT" });
   });
+
+  it("serializes simultaneous mutual disables so the last active IT or HR account survives", async () => {
+    // Prepare exactly two active IT accounts and race them disabling each other.
+    const activeIt = await prisma.user.findMany({ where: { role: "IT", status: "ACTIVE" } });
+    const itA = activeIt[0]!;
+    for (const extra of activeIt.slice(1)) await setStatus(itA.id, "IT", extra.id, "DISABLED");
+    const itB = await invite(itA.id, "IT", "IT");
+    await activate(itB.id);
+
+    const itOutcomes = await Promise.allSettled([
+      setStatus(itA.id, "IT", itB.id, "DISABLED"),
+      setStatus(itB.id, "IT", itA.id, "DISABLED"),
+    ]);
+    expect(itOutcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+    const itRejected = itOutcomes.filter((o): o is PromiseRejectedResult => o.status === "rejected");
+    expect(itRejected).toHaveLength(1);
+    expect(itRejected[0]!.reason).toMatchObject({ code: "LAST_ACTIVE_IT" });
+    expect(await prisma.user.count({ where: { role: "IT", status: "ACTIVE" } })).toBe(1);
+
+    // Prepare exactly two active HR accounts and race them disabling each other.
+    await prisma.user.updateMany({
+      where: { role: "HR", id: { notIn: [ids.hr, ids.hr2] } },
+      data: { status: "DISABLED" },
+    });
+    await prisma.user.updateMany({
+      where: { id: { in: [ids.hr, ids.hr2] } },
+      data: { status: "ACTIVE" },
+    });
+
+    const hrOutcomes = await Promise.allSettled([
+      setStatus(ids.hr, "HR", ids.hr2, "DISABLED"),
+      setStatus(ids.hr2, "HR", ids.hr, "DISABLED"),
+    ]);
+    expect(hrOutcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+    const hrRejected = hrOutcomes.filter((o): o is PromiseRejectedResult => o.status === "rejected");
+    expect(hrRejected).toHaveLength(1);
+    expect(hrRejected[0]!.reason).toMatchObject({ code: "LAST_ACTIVE_HR" });
+    expect(await prisma.user.count({ where: { role: "HR", status: "ACTIVE" } })).toBe(1);
+  });
+
+  it("serializes simultaneous HR invites for the first IT account so only one succeeds", async () => {
+    await prisma.user.updateMany({ where: { role: "IT" }, data: { status: "DISABLED" } });
+    await prisma.user.updateMany({ where: { id: { in: [ids.hr, ids.hr2] } }, data: { status: "ACTIVE" } });
+
+    const inviteOutcomes = await Promise.allSettled([
+      invite(ids.hr, "HR", "IT"),
+      invite(ids.hr2, "HR", "IT"),
+    ]);
+
+    expect(inviteOutcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+    const rejected = inviteOutcomes.filter((o): o is PromiseRejectedResult => o.status === "rejected");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]!.reason).toMatchObject({ code: "FORBIDDEN" });
+    expect(await prisma.user.count({ where: { role: "IT", status: { not: "DISABLED" } } })).toBe(1);
+  });
 });

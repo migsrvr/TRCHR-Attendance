@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-04.
+Last updated: 2026-12-07.
 
 ## Open bugs
 
@@ -20,6 +20,10 @@ Last updated: 2026-12-04.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix-staff-account-races`: concurrent staff disables and first-IT invites
+- Two people disabling accounts at the same moment could switch off the last active HR or IT account, and two HR users inviting the first IT account at the same moment could both succeed because `mayInviteIt` ran outside the transaction.
+- `setHrUserStatus` (when disabling) and `inviteHrUser` (when inviting IT) now take a transaction-scoped PostgreSQL advisory lock per staff role (`pg_advisory_xact_lock(hashtext('trchr:staff_role:' || role))`) inside `prisma.$transaction` before counting remaining active accounts or checking `mayInviteIt`.
 
 ### `it-role`: IT role
 - New role `IT` (migration `0002_it_role`). IT sees every HR page, report, export and the audit log, and manages accounts: add interns, send setup and reset links, sign out, disable, delete interns, and manage HR accounts. IT cannot review corrections, ask for corrections, change offices, QR posters, policies or departments, edit internships, or see scan photos.
