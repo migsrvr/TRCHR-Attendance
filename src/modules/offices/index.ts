@@ -15,6 +15,7 @@ import { invalidateOfficeCache } from "@/lib/db/cache";
 import { AppError } from "@/lib/http/errors";
 import { loadQrKeyringConfig, signQrCredential } from "@/lib/qr/signer";
 import { officeDateIso } from "@/lib/ui/format";
+import { parseOfficeNetwork } from "@/lib/geo/office-network";
 import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS, officeLimitProblem } from "@/lib/ui/office-limits";
 import type { CheckpointVM, OfficeSetupVM, PoliciesVM, PolicyVersionVM } from "@/lib/ui/view-models";
 import { dateToIso, policyToUiRules } from "@/modules/attendance/credit";
@@ -110,8 +111,13 @@ export interface UpdateOfficeSettingsInput {
   readonly longitude?: number;
   readonly timezone?: string;
   readonly name?: string;
+  /** Office public addresses or ranges for the Wi-Fi check; empty turns it off. Omit to keep. */
+  readonly allowedNetworks?: readonly string[];
   readonly correlationId: string;
 }
+
+/** Most addresses HR may list for one office. */
+export const MAX_OFFICE_NETWORKS = 20;
 
 function addDaysIso(isoDate: string, days: number): string {
   const d = new Date(`${isoDate}T12:00:00Z`);
@@ -259,6 +265,7 @@ export async function getOfficeSetup(): Promise<OfficeSetupVM & { readonly offic
       radiusM: office.geofenceRadiusMeters,
       maxAccuracyM: office.maxAccuracyMeters,
       settingsVersion: office.configVersion,
+      allowedNetworks: office.allowedNetworks,
     },
     activePolicy,
     policies: versions.filter((v) => v.state !== "DRAFT"),
@@ -325,6 +332,25 @@ export async function updateOfficeSettings(
   if (input.longitude !== undefined && (!Number.isFinite(input.longitude) || input.longitude < -180 || input.longitude > 180)) {
     throw new AppError(400, "INVALID_COORDINATES", "Longitude must be between -180 and 180.", false);
   }
+  let allowedNetworks: string[] | undefined;
+  if (input.allowedNetworks !== undefined) {
+    if (input.allowedNetworks.length > MAX_OFFICE_NETWORKS) {
+      throw new AppError(400, "INVALID_NETWORK", `List at most ${MAX_OFFICE_NETWORKS} office addresses.`, false);
+    }
+    allowedNetworks = [];
+    for (const entry of input.allowedNetworks) {
+      const parsed = parseOfficeNetwork(entry);
+      if (!parsed) {
+        throw new AppError(
+          400,
+          "INVALID_NETWORK",
+          `"${entry.trim().slice(0, 64)}" is not an internet address or a range of at least /16 (IPv4) or /48 (IPv6).`,
+          false,
+        );
+      }
+      if (!allowedNetworks.includes(parsed)) allowedNetworks.push(parsed);
+    }
+  }
   if (input.timezone !== undefined) {
     try {
       new Intl.DateTimeFormat("en-US", { timeZone: input.timezone }).format(new Date());
@@ -356,6 +382,7 @@ export async function updateOfficeSettings(
         ...(input.longitude !== undefined ? { longitude: input.longitude } : {}),
         ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
         ...(input.name !== undefined && input.name.trim() ? { name: input.name.trim() } : {}),
+        ...(allowedNetworks !== undefined ? { allowedNetworks } : {}),
         configVersion: { increment: 1 },
       },
     });
@@ -369,12 +396,16 @@ export async function updateOfficeSettings(
         geofenceRadiusMeters: office.geofenceRadiusMeters,
         maxAccuracyMeters: office.maxAccuracyMeters,
         timezone: office.timezone,
+        allowedNetworks: office.allowedNetworks,
         configVersion: office.configVersion,
       },
       afterValues: {
         geofenceRadiusMeters: updated.geofenceRadiusMeters,
         maxAccuracyMeters: updated.maxAccuracyMeters,
+        // Coordinates are never written to the audit log; only that the pin moved.
+        pinMoved: !office.latitude.equals(updated.latitude) || !office.longitude.equals(updated.longitude),
         timezone: updated.timezone,
+        allowedNetworks: updated.allowedNetworks,
         configVersion: updated.configVersion,
         summary: `Settings v${updated.configVersion}: radius ${updated.geofenceRadiusMeters}m, max accuracy ±${updated.maxAccuracyMeters}m`,
       },

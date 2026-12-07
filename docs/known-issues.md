@@ -13,7 +13,9 @@ Last updated: 2026-12-07.
 ## Known limits (by design or deferred)
 
 - The server cannot prove a selfie is live or real. HR reviewing photos is the real check.
-- The server trusts the location and photo details the phone reports. A fake-GPS app, or a photo of a poster plus a hand-made request, can be credited from anywhere. An office Wi-Fi check is planned (`feat/office-network-check`).
+- The server trusts the location and photo details the phone reports. A fake-GPS app, or a photo of a poster plus a hand-made request, can be credited from anywhere. The office Wi-Fi check flags such scans for HR when the office network is set, but does not block them.
+- The Wi-Fi check trusts the `x-real-ip` / `x-forwarded-for` headers. Vercel sets them, so the phone cannot choose them there; behind any other proxy they could be forged. Phones on mobile data, or offices with several internet lines, get flagged until each line is added.
+- Needs you on the Overview lists the six oldest items. Flagged scans are in the count (and the Reviews badge, like held sessions), but with a long queue a new one is only listed once older items are cleared.
 - With the default 60 m radius, honest scans from the sidewalk or parking lot (about 35–55 m from the pin) pass. The owner accepted this.
 - HR cannot edit attendance directly; changes go through intern correction requests.
 - Rate limits are in memory, so each Vercel instance counts separately.
@@ -22,6 +24,13 @@ Last updated: 2026-12-07.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `feat/office-network-check`: office Wi-Fi check, flagged scans for HR
+- New migration `0003_office_networks` (`office.allowed_networks`, empty by default, so nothing changes until HR sets it). **Apply it to production before merging.**
+- Setup → Office and QR has an **Office Wi-Fi** list (addresses or ranges, at least /16 for IPv4 and /48 for IPv6) and an **Add this network** button with the address HR is on. The audit entry `office.settings_updated` records the networks and whether the pin moved (never the coordinates).
+- An accepted scan from any other address still counts, but gets `offNetwork`. A scan accepted after refused tries the same office day gets `triesBeforeSuccess`. These, a shared phone and identical coordinates set `needsHrCheck`; the scan then shows in Needs you and the Reviews count (last 14 days) until HR presses **Mark checked** (`POST /api/v1/hr/scans/[id]/checked`, permission `review_scan_flags`, HR only, audited as `attendance.scan_flag_checked`).
+- The client address is read in one place, `src/lib/http/client-ip.ts`; matching is `src/lib/geo/office-network.ts` (Node's `BlockList`, no new dependency).
+- Tests: `tests/integration/postgres-office-network.test.ts`, unit tests for the matcher and address reader, component tests for the form, drawer and Needs you row, and a real-mode test (scan on another network → Needs you → Mark checked).
 
 ### `fix/scan-validation-gaps`: scan checks and what HR sees
 - Two saves racing with one scan attempt (intent) were both processed, and each stored a scan row. The intent is now read again after the internship lock, so the second gets `INTENT_CONSUMED`.
@@ -121,3 +130,5 @@ Last updated: 2026-12-07.
 - **Prisma reads `DIRECT_URL` from `.env` for migrations.** When migrating a throwaway database, set both `DATABASE_URL` and `DIRECT_URL`, or `prisma migrate deploy` runs against the database in `.env`.
 - **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
 - **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.
+- **Wait for the page's scripts before typing in a browser test.** `fill()` on a server-rendered field before React has loaded can leave a mangled value (we saw "03.0.113.7" for "203.0.113.7"). Retry the action with `expect(...).toPass()`, or change settings through the API.
+- **Never write coordinates to the audit log.** `redactAuditValues` strips latitude and longitude keys; record that the pin moved instead.

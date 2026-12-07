@@ -23,6 +23,8 @@ export const ACTIONS = [
   "edit_internships",
   /** Scan selfies and wall photos. */
   "view_photos",
+  /** Mark a flagged scan (off office Wi-Fi, refused tries first) as checked. */
+  "review_scan_flags",
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];

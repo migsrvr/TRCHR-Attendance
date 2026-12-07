@@ -127,6 +127,8 @@ export async function launchPhone(options: {
   cameraFile: string;
   jitterMeters?: number;
   storageState?: Awaited<ReturnType<BrowserContext["storageState"]>>;
+  /** The internet address the phone appears to come from (as Vercel reports it). */
+  clientIp?: string;
 }): Promise<{ browser: Browser; context: BrowserContext; page: Page }> {
   const browser = await chromium.launch({
     args: [
@@ -142,6 +144,7 @@ export async function launchPhone(options: {
     geolocation: officeFix(options.jitterMeters),
     timezoneId: OFFICE.timeZone,
     ...(options.storageState ? { storageState: options.storageState } : {}),
+    ...(options.clientIp ? { extraHTTPHeaders: { "x-real-ip": options.clientIp } } : {}),
   });
   const page = await context.newPage();
   return { browser, context, page };

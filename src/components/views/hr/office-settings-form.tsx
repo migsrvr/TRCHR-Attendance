@@ -69,7 +69,23 @@ function GeofencePreview({ radius, accuracy }: { radius: number; accuracy: numbe
   );
 }
 
-export function OfficeSettingsForm({ office, mock }: { office: OfficeSetupVM["office"]; mock: boolean }) {
+/** One address or range per line, blank lines dropped. */
+function networkLines(text: string): string[] {
+  return text
+    .split(/[\s,]+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+export function OfficeSettingsForm({
+  office,
+  currentIp,
+  mock,
+}: {
+  office: OfficeSetupVM["office"];
+  currentIp?: string;
+  mock: boolean;
+}) {
   const [api] = useState(() => (mock ? createMockSetupApi() : createHttpSetupApi()));
   const initialLat = office.latitude !== undefined ? String(office.latitude) : "";
   const initialLng = office.longitude !== undefined ? String(office.longitude) : "";
@@ -78,6 +94,10 @@ export function OfficeSettingsForm({ office, mock }: { office: OfficeSetupVM["of
   const [latitude, setLatitude] = useState(initialLat);
   const [longitude, setLongitude] = useState(initialLng);
   const [timezone, setTimezone] = useState(office.timeZone);
+  const initialNetworks = office.allowedNetworks.join("\n");
+  const [networksText, setNetworksText] = useState(initialNetworks);
+  const networks = networkLines(networksText);
+  const networksChanged = networks.join("\n") !== networkLines(initialNetworks).join("\n");
   const [configVersion, setConfigVersion] = useState(office.settingsVersion);
   const [errors, setErrors] = useState<OfficeFormErrors>({});
   const [state, setState] = useState<{ kind: "idle" | "saving" } | { kind: "saved"; version: number } | { kind: "error"; message: string }>({ kind: "idle" });
@@ -88,7 +108,8 @@ export function OfficeSettingsForm({ office, mock }: { office: OfficeSetupVM["of
     a !== office.maxAccuracyM ||
     latitude !== initialLat ||
     longitude !== initialLng ||
-    timezone.trim() !== office.timeZone;
+    timezone.trim() !== office.timeZone ||
+    networksChanged;
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,6 +139,7 @@ export function OfficeSettingsForm({ office, mock }: { office: OfficeSetupVM["of
       ...(latitude.trim() !== "" ? { latitude: Number(latitude) } : {}),
       ...(longitude.trim() !== "" ? { longitude: Number(longitude) } : {}),
       ...(timezone.trim() !== office.timeZone ? { timezone: timezone.trim() } : {}),
+      ...(networksChanged ? { allowedNetworks: networks } : {}),
     });
     if (result.ok) {
       setConfigVersion(result.value.settingsVersion);
@@ -250,6 +272,41 @@ export function OfficeSettingsForm({ office, mock }: { office: OfficeSetupVM["of
           </div>
         </div>
       </details>
+      <div className="flex flex-col gap-1.5 border-t border-hairline px-5 py-4">
+        <label htmlFor="office-networks" className="text-[13px] font-semibold leading-[18px]">
+          Office Wi-Fi (internet addresses)
+        </label>
+        <p id="office-networks-help" className="text-xs leading-[18px] text-muted-foreground">
+          One address or range per line. Scans from any other address are saved but flagged for HR. Leave empty to turn
+          the check off.
+        </p>
+        <textarea
+          id="office-networks"
+          rows={3}
+          value={networksText}
+          onChange={(event) => {
+            setNetworksText(event.target.value);
+            setState({ kind: "idle" });
+          }}
+          aria-describedby="office-networks-help"
+          placeholder="203.0.113.7"
+          className="w-full rounded-btn border border-border bg-card px-3 py-2 font-mono text-sm text-foreground"
+        />
+        {currentIp && !networks.includes(currentIp) ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="self-start"
+            onClick={() => {
+              setNetworksText([...networks, currentIp].join("\n"));
+              setState({ kind: "idle" });
+            }}
+          >
+            Add this network ({currentIp})
+          </Button>
+        ) : null}
+      </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-4">
         <p className="min-w-0 flex-1 basis-56 text-xs leading-[18px] text-muted-foreground">
           A scan counts only when the whole accuracy circle sits inside the radius.

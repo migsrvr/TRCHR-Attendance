@@ -28,6 +28,33 @@ describe("OverviewView", () => {
     expect(html.match(/Needs review/g)).toHaveLength(2);
   });
 
+  it("lists a flagged scan with its reasons and a link to the session", async () => {
+    const data = await getHrOverview();
+    const html = renderToStaticMarkup(
+      <OverviewView
+        data={{
+          ...data,
+          needsYou: [
+            {
+              id: "scan-1",
+              href: "/hr/attendance?session=sess-1#session-detail",
+              internName: "Ana Cruz",
+              subject: "scan",
+              dateIso: "2026-12-07",
+              detail: "Not on office Wi-Fi · 2 refused tries first",
+              jevRead: false,
+              status: { type: "scan", value: "ACCEPTED" },
+              ageDays: 0,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain("Ana Cruz · flagged scan on");
+    expect(html).toContain("Not on office Wi-Fi · 2 refused tries first");
+    expect(html).toContain('href="/hr/attendance?session=sess-1#session-detail"');
+  });
+
   it("lists who is at the office with live and settled marks", async () => {
     const html = renderToStaticMarkup(<OverviewView data={await getHrOverview()} />);
     expect(html).toContain("At the office today");

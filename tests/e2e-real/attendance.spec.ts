@@ -103,6 +103,57 @@ test.describe("Real mode: attendance", () => {
     await expect(refused).toContainText(/\d{4} m · ±12 m/);
   });
 
+  test("a scan off the office Wi-Fi counts, is flagged for HR, and HR marks it checked", async ({ page }, testInfo) => {
+    const OFFICE_IP = "203.0.113.7";
+    const intern = newIntern("Off Wifi");
+
+    await signInAsHr(page);
+    await page.setExtraHTTPHeaders({ "x-real-ip": OFFICE_IP });
+    await createInternViaApi(page.request, intern, officeToday());
+    const camera = path.join(cameraDir, "off-wifi-time-in.y4m");
+    writeCameraFile(camera, await posterFrame(page, "Time in"));
+
+    // HR, at the office, adds the network they are on.
+    await page.goto("/hr/setup");
+    // A click before the page has loaded its scripts does nothing, so retry until the address is in.
+    await expect(async () => {
+      await page.getByRole("button", { name: `Add this network (${OFFICE_IP})` }).click({ timeout: 2_000 });
+      await expect(page.getByLabel("Office Wi-Fi (internet addresses)")).toHaveValue(OFFICE_IP, { timeout: 1_000 });
+    }).toPass();
+    await page.getByRole("button", { name: "Save location" }).click();
+    await expect(page.getByText(/Saved as settings v\d+/)).toBeVisible();
+
+    try {
+      // The intern scans at the poster, but on mobile data.
+      await withPhone(testInfo, "Off Wi-Fi phone", { cameraFile: camera, jitterMeters: 3, clientIp: "198.51.100.9" }, async (phone) => {
+        await finishInternSetup(phone.page, setupLinkFrom(await waitForMail(intern.email)), "Wifi-pass-2026");
+        await phone.page.goto("/scan");
+        await expect(phone.page.getByRole("heading", { name: "Take a quick selfie to save Time in" })).toBeVisible();
+        await takeFreshFix(phone.context, 3);
+        await phone.page.getByTestId("confirm-selfie-btn").click();
+        await expect(phone.page.getByRole("heading", { name: "Time in saved" })).toBeVisible({ timeout: 30_000 });
+      });
+
+      // HR sees it in Needs you and opens the session.
+      await page.goto("/hr");
+      const item = page.getByRole("link", { name: new RegExp(`${intern.name} · flagged scan on`) });
+      await expect(item).toContainText("Not on office Wi-Fi");
+      await page.goto((await item.getAttribute("href"))!);
+      await page.getByRole("button", { name: "Mark checked" }).click();
+      await expect(page.getByText("Marked checked.")).toBeVisible();
+
+      await page.goto("/hr");
+      await expect(page.getByRole("link", { name: new RegExp(`${intern.name} · flagged scan on`) })).toHaveCount(0);
+    } finally {
+      // Turn the check off again so other tests are not flagged.
+      const reset = await page.request.patch("/api/v1/hr/offices/default", {
+        headers: { Origin: APP_ORIGIN },
+        data: { radiusM: 60, maxAccuracyM: 25, allowedNetworks: [] },
+      });
+      expect(reset.status(), await reset.text()).toBe(200);
+    }
+  });
+
   test("a poster already in view when the camera opens is read", async ({ page }, testInfo) => {
     const intern = newIntern("Instant Scan");
 
