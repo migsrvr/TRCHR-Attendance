@@ -25,7 +25,7 @@ export function NewPolicyDraftButton({
     const result = await api.createPolicyDraft("default", fromVersion);
     setBusy(false);
     if (result.ok) {
-      window.location.assign(`/hr/setup/policies?version=${result.value.version}`);
+      window.location.assign(new URL(`/hr/setup/policies?version=${result.value.version}`, window.location.origin).href);
     } else {
       setError(result.message);
     }

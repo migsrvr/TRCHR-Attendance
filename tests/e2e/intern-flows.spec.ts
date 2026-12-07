@@ -63,6 +63,38 @@ test.describe("Intern mobile flows", () => {
     errors.assertClean();
   });
 
+  test("Time in, Done, then Time out on the same page shows the open session and today's hours", async ({
+    page,
+    context,
+  }) => {
+    const errors = watchPageErrors(page);
+    await context.grantPermissions(["geolocation", "camera"]);
+    await context.setGeolocation({ latitude: 14.5547, longitude: 121.0244, accuracy: 10 });
+
+    await page.goto("/scan?camera=off", { waitUntil: "networkidle" });
+    await page.getByText(/Developer tools/).click();
+    await page.getByRole("button", { name: "IN code" }).click();
+    await page.getByTestId("confirm-selfie-btn").click();
+    await expect(page.getByText("Time in saved")).toBeVisible({ timeout: 20_000 });
+
+    // Back on the scanner, the session opened by this scan is shown.
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByText(/^since \d{2}:\d{2}$/)).toBeVisible();
+
+    await page.getByText(/Developer tools/).click();
+    await page.getByRole("button", { name: "OUT code" }).click();
+    await page.getByTestId("confirm-selfie-btn").click();
+    await expect(page.getByText("Time out saved")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Credited today")).toBeVisible();
+
+    // Done again: no open session is left.
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByText(/Developer tools/)).toBeVisible();
+    await expect(page.getByText(/^since /)).toHaveCount(0);
+
+    errors.assertClean();
+  });
+
   test("privacy notice is readable without signing in", async ({ page }) => {
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { name: "How your data is handled" })).toBeVisible();

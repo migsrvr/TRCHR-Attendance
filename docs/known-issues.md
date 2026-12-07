@@ -21,6 +21,10 @@ Last updated: 2026-12-07.
 
 ## Fixed
 
+### `fix/eslint-next16-clean`: lint is clean
+- The 12 Next.js 16 lint warnings are gone, and these rules are now errors: `react-hooks/set-state-in-effect`, `react-hooks/refs`, `@next/next/no-location-assign-relative-destination` and `import/no-anonymous-default-export`.
+- The scan page now clears its photos when Done or Try again is tapped, not in an effect. A wall photo still being taken at that moment could then land on the next scan; `createLatestOnly` (`src/lib/ui/latest-only.ts`) drops it.
+- `useDevice` now uses `useSyncExternalStore`. New tests: Time in, Done, Time out on one page (`tests/e2e`), Done then the IN poster again (`tests/e2e-real`), and `useDevice` in the browser.
 ### `fix-staff-account-races`: concurrent staff disables and first-IT invites
 - Two people disabling accounts at the same moment could switch off the last active HR or IT account, and two HR users inviting the first IT account at the same moment could both succeed because `mayInviteIt` ran outside the transaction.
 - `setHrUserStatus` (when disabling) and `inviteHrUser` (when inviting IT) now take a transaction-scoped PostgreSQL advisory lock per staff role (`pg_advisory_xact_lock(hashtext('trchr:staff_role:' || role))`) inside `prisma.$transaction` before counting remaining active accounts or checking `mayInviteIt`.
@@ -42,7 +46,7 @@ Last updated: 2026-12-07.
 
 ### `try-nextjs-16`: link clicks that sometimes did nothing (Next.js 16 upgrade)
 - Next.js 15.5.29's client navigation sometimes fetched a page but never showed it. Measured with a loop that opens the review queue and clicks a review link at once: Next.js 15 lost 2 of 200 clicks; Next.js 16.5.0 lost 0 of 600.
-- Upgrade notes: `next lint` is gone (`npm run lint` is now `eslint .` with `eslint.config.mjs`, ESLint 9); `revalidateTag` needs a second argument (`{ expire: 0 }` keeps the immediate expiry); builds use Turbopack; Next.js updated `tsconfig.json`. New React hooks rules (`set-state-in-effect`, `refs`) are warnings for now: the scan, selfie, QR print and device code trip them.
+- Upgrade notes: `next lint` is gone (`npm run lint` is now `eslint .` with `eslint.config.mjs`, ESLint 9); `revalidateTag` needs a second argument (`{ expire: 0 }` keeps the immediate expiry); builds use Turbopack; Next.js updated `tsconfig.json`. New React hooks rules (`set-state-in-effect`, `refs`) started as warnings; they are errors since `fix/eslint-next16-clean`.
 - This also clears the `postcss` advisory that came with Next.js 15.
 
 ### `fix-qa-findings`: three issues found by Claude QA

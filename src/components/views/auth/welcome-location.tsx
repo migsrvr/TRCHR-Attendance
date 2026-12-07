@@ -52,7 +52,7 @@ export function WelcomeLocation() {
     if (asking) return;
     setAsking(true);
     const result = await requestLocationPermission();
-    window.location.assign(result === "granted" ? DONE : BLOCKED);
+    window.location.assign(new URL(result === "granted" ? DONE : BLOCKED, window.location.origin).href);
   }
 
   return (
