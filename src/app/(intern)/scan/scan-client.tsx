@@ -15,6 +15,7 @@ import { createHttpScanApi, type ScanApi, type TodaySummary } from "@/lib/scan/a
 import { createMockScanApi, type MockScenario } from "@/lib/scan/mock-api";
 import { formatClock, formatShortDate } from "@/lib/ui/format";
 import { newId } from "@/lib/ui/id";
+import { createLatestOnly } from "@/lib/ui/latest-only";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { blockedCopy, failureCopy } from "@/lib/ui/scan-copy";
 import {
@@ -69,8 +70,11 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
   /** When the intent answered, on this phone's clock. */
   const intentReceivedAtRef = useRef(0);
   const cameraOff = mock?.cameraOff ?? false;
+  // A wall photo still being taken when the intern starts over must not land on the next scan.
+  const [wallPhotoRound] = useState(createLatestOnly);
 
   const resetToScanner = (event: { type: "reset" } | { type: "retry-camera" }) => {
+    wallPhotoRound.reset();
     setWallPosterFrame(null);
     setSelfieFrame(null);
     dispatch(event);
@@ -116,10 +120,10 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
       void captureLiveVideoFrame(liveVideo, {
         facingMode: "environment",
         watermarkText,
-      }).then((captured) => {
+      }).then(
         // The wall photo is optional: send none rather than a stand-in.
-        setWallPosterFrame(captured);
-      });
+        wallPhotoRound.wrap(setWallPosterFrame),
+      );
       dispatch({ type: "decoded", token, requestKey: newId() });
     })
       .then((started) => {
@@ -138,7 +142,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
       cancelled = true;
       handle?.stop();
     };
-  }, [cameraWanted, cameraOff]);
+  }, [cameraWanted, cameraOff, wallPhotoRound]);
 
   // Checking: one step per state; the reducer moves us to the next.
   useEffect(() => {
@@ -278,7 +282,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
                   void createSyntheticDevPhotoFrame({
                     facingMode: "environment",
                     watermarkText: `TRCHR · WALL-QR · ${token}`,
-                  }).then(setWallPosterFrame);
+                  }).then(wallPhotoRound.wrap(setWallPosterFrame));
                   dispatch({ type: "decoded", token, requestKey: newId() });
                 }}
               />

@@ -22,7 +22,8 @@ function getServerSnapshot(): DeviceInfo {
   return SERVER_DEVICE;
 }
 
-function getClientSnapshot(): DeviceInfo {
+/** The browser's value, cached so React gets the same object until the browser changes. */
+export function readClientDevice(): DeviceInfo {
   const ua = navigator.userAgent;
   const touchPoints = navigator.maxTouchPoints;
   const key = `${ua}|${touchPoints}`;
@@ -41,5 +42,5 @@ function getClientSnapshot(): DeviceInfo {
  * server (the server can't know), so SSR renders both iPhone and Android help.
  */
 export function useDevice(): DeviceInfo {
-  return useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
+  return useSyncExternalStore(subscribe, readClientDevice, getServerSnapshot);
 }
