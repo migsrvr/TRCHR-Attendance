@@ -26,6 +26,13 @@ Last updated: 2026-12-09.
 
 ## Fixed
 
+### `chore/ui-polish`: tap targets, wrapping, headers and prefetching from a live QA
+- Tap targets under 44 px on phones are now at least 44 px: the Sign out icon button (intern and HR headers), Cancel on the selfie step, "Send a new request" on a correction and "Back to sign in" on `/privacy`. The selfie card no longer touches the screen edges.
+- The session drawer kept "3" and "m" of a scan's distance on separate lines; the distance no longer wraps. DTR period choices stay on one line each; the group wraps instead.
+- `X-Powered-By: Next.js` is no longer sent (`poweredByHeader: false`).
+- Every HR page prefetched each row link (interns, attendance, reviews, audit, Needs you, profile lists) and tab, each a server render with database reads; Next.js 16 makes two requests per link (route tree, then data). Row, tab and page links in HR screens now use `prefetch={false}`; only the sidebar (and buttons) prefetch. Measured on a production build with 8 interns: `/hr/interns` 34 → 18 requests in the first 4 s, `/hr/audit` 28 → 18 (`/hr` stayed at 19: that data had no Needs you rows). Clicking a row still opens it.
+- Tests: `tests/components/ui-polish.test.tsx`, `tests/components/hr-prefetch.test.tsx`, `tests/unit/next-config.test.ts`.
+
 ### `fix/hours-and-workdays`: hours, workdays and small fixes from a live QA
 - Overview Hours progress treated a missing end date as today: an intern with no end date showed "End date" today and a pace like "−486h", and was listed under Behind pace and Finishing soon. Such interns now have no end date and no pace, and are left out of both lists (`paceDeltaMinutes`, `behindPaceRows`, `finishingSoonRows` in `src/lib/ui/hours.ts`).
 - DTR and History counted workdays before the internship start (an intern who started Dec 7 had "1 of 7 workdays" and "No attendance" rows for Dec 1–4). Counts and empty rows now run from the later of the range start and the internship start, to the earliest of the range end, the internship end and today (`countedRange` / `workdaysSoFar` in `src/lib/ui/dtr.ts`). The department DTR still counts the whole range.

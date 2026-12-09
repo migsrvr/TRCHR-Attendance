@@ -112,7 +112,7 @@ function InternTable({ report, data }: { report: DtrInternReportVM; data: DtrPag
                 <td className={cn(TD, "pr-5 text-muted-foreground")}>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {day.correction ? (
-                      <Link href={day.correction.href} className="hover:underline">
+                      <Link href={day.correction.href} prefetch={false} className="hover:underline">
                         <StatusMark kind={day.correction.status} audience="hr" label={day.correction.status.type === "correction" && day.correction.status.value === "APPROVED" ? "Approved correction" : undefined} />
                       </Link>
                     ) : null}

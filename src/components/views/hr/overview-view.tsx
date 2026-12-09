@@ -25,6 +25,7 @@ function NeedsYouRow({ item }: { item: NeedsYouItemVM }) {
   return (
     <Link
       href={item.href}
+      prefetch={false}
       className="grid grid-cols-[minmax(0,1fr)_auto_40px] items-center gap-3 border-t border-hairline px-5 py-3 text-foreground hover:bg-muted"
     >
       <div className="min-w-0">

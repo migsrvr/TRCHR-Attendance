@@ -36,7 +36,7 @@ function ReviewRow({ row }: { row: ReviewRowVM }) {
   return (
     <tr>
       <td className={cn(TD, "pl-5")}>
-        <Link href={row.href} className="font-semibold text-foreground hover:underline">
+        <Link href={row.href} prefetch={false} className="font-semibold text-foreground hover:underline">
           {row.internName}
         </Link>
         <div className="text-xs text-muted-foreground">{row.department}</div>
@@ -84,6 +84,7 @@ export function ReviewsView({ data }: { data: ReviewQueueVM }) {
               <Link
                 key={tab.id}
                 href={queueHref(data, tab.id)}
+                prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "inline-flex h-[30px] items-center gap-1.5 rounded-btnsm px-3 text-[13px]",

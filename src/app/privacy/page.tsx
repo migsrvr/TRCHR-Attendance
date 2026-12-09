@@ -67,7 +67,7 @@ export default function PrivacyPage() {
         <p className="mt-2">Ask HR to see, correct or discuss the data held about you.</p>
       </section>
 
-      <Link href="/sign-in" className="font-semibold text-primary underline">
+      <Link href="/sign-in" className="inline-flex min-h-11 items-center self-start font-semibold text-primary underline">
         Back to sign in
       </Link>
     </main>

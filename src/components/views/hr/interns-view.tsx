@@ -60,6 +60,7 @@ function InternRow({ row, mock, allow }: { row: InternListRowVM; mock: boolean; 
         ) : (
           <Link
             href={`/hr/interns/${row.id}`}
+            prefetch={false}
             className={cn("font-semibold hover:underline", muted ? "text-muted-foreground" : "text-foreground")}
           >
             {row.name}
@@ -108,7 +109,7 @@ function InternRow({ row, mock, allow }: { row: InternListRowVM; mock: boolean; 
 function PageLink({ data, page, enabled, label }: { data: InternListVM; page: number; enabled: boolean; label: string }) {
   const classes = buttonClasses({ variant: "outline", size: "sm" });
   return enabled ? (
-    <Link href={listHref({ tab: data.tab, query: data.query, department: data.department, page })} className={classes}>
+    <Link href={listHref({ tab: data.tab, query: data.query, department: data.department, page })} prefetch={false} className={classes}>
       {label}
     </Link>
   ) : (
@@ -166,6 +167,7 @@ export function InternsView({
               <Link
                 key={tab.id}
                 href={listHref({ tab: tab.id, query: data.query, department: data.department })}
+                prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "inline-flex h-[30px] items-center gap-1.5 rounded-btnsm px-3 text-[13px]",

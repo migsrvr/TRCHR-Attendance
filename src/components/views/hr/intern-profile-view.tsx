@@ -54,7 +54,7 @@ function DayRow({ day, data }: { day: HistoryDayVM; data: InternProfileVM }) {
           {held && day.correction ? (
             <>
               {" · "}
-              <Link href={`/hr/reviews/${day.correction.id}`} className="font-sans font-semibold text-primary hover:underline">
+              <Link href={`/hr/reviews/${day.correction.id}`} prefetch={false} className="font-sans font-semibold text-primary hover:underline">
                 correction open
               </Link>
             </>
@@ -105,6 +105,7 @@ function CorrectionsPanel({ data }: { data: InternProfileVM }) {
         <Link
           key={correction.id}
           href={`/hr/reviews/${correction.id}`}
+          prefetch={false}
           className="flex items-center justify-between gap-3 border-b border-hairline px-5 py-3 last:border-b-0 hover:bg-muted"
         >
           <span className="min-w-0">
