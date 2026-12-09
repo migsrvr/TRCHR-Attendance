@@ -7,9 +7,7 @@ vi.mock("@/lib/auth/session", () => guard);
 
 vi.mock("@/lib/db", () => ({
   prisma: {
-    attendanceScan: {
-      findUnique: vi.fn(),
-    },
+    $queryRaw: vi.fn(),
   },
 }));
 
@@ -26,13 +24,8 @@ describe("GET /api/v1/hr/scans/[id]/photo", () => {
     expect(res.status).toBe(400);
   });
 
-  it("streams decoded JPEG bytes with private immutable cache headers", async () => {
-    vi.mocked(prisma.attendanceScan.findUnique).mockResolvedValueOnce({
-      locationEvidence: {
-        selfieDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
-        wallPosterDataUrl: "data:image/jpeg;base64,/9j/2wBDAA==",
-      },
-    } as never);
+  it("streams decoded JPEG bytes with a short private cache", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ photo: "data:image/jpeg;base64,/9j/4AAQSkZJRg==" }] as never);
 
     const res = await GET(
       new Request(`http://localhost:3000/api/v1/hr/scans/${VALID_ID}/photo?kind=selfie`),
@@ -41,19 +34,28 @@ describe("GET /api/v1/hr/scans/[id]/photo", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
-    expect(res.headers.get("cache-control")).toContain("private");
-    expect(res.headers.get("cache-control")).toContain("immutable");
+    // Short, so a photo removed by retention stops showing soon after.
+    expect(res.headers.get("cache-control")).toBe("private, max-age=300");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(bytes.byteLength).toBeGreaterThan(0);
   });
 
   it("returns 404 when the requested photo frame is absent", async () => {
-    vi.mocked(prisma.attendanceScan.findUnique).mockResolvedValueOnce({
-      locationEvidence: {},
-    } as never);
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ photo: null }] as never);
 
     const res = await GET(
       new Request(`http://localhost:3000/api/v1/hr/scans/${VALID_ID}/photo?kind=wall`),
+      { params: Promise.resolve({ id: VALID_ID }) },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 404 when the scan does not exist", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([] as never);
+
+    const res = await GET(
+      new Request(`http://localhost:3000/api/v1/hr/scans/${VALID_ID}/photo?kind=selfie`),
       { params: Promise.resolve({ id: VALID_ID }) },
     );
     expect(res.status).toBe(404);

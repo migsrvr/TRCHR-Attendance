@@ -85,6 +85,8 @@ export async function markScanChecked(input: {
     await tx.attendanceScan.update({
       where: { id: scan.id },
       data: { validationFlags: { ...rest, hrCheckedAtUtc: checkedAtUtc, hrCheckedById: input.actorId } as Prisma.InputJsonObject },
+      // The row holds the photos: return only the id.
+      select: { id: true },
     });
     await recordAuditEvent(tx, {
       actorId: input.actorId,

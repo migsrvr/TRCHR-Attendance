@@ -26,6 +26,13 @@ Last updated: 2026-12-09.
 
 ## Fixed
 
+### `perf/photo-reads`: screens read scan photos they did not show
+- Selfies and poster photos are stored as base64 inside `attendance_scan.location_evidence` (up to about 100 kB each). The session drawer, the correction review, the scan save (previous scan's location, and every saved scan row sent back by the insert) and Mark checked read the whole column, photos included, though they use only a few small fields. Opening a drawer or a review with a few photo scans moved several hundred kB from the database each time.
+- They now read only the fields they show: `readScanEvidenceSummaries` in `src/modules/attendance/scan-evidence.ts` returns distance, accuracy, radius, selfie hash and whether each photo is there. Inserts and updates on scans return only the id.
+- The photo route reads only the photo asked for, and browsers keep it for 5 minutes (`private, max-age=300`) instead of an hour, so a photo removed by retention or an intern delete stops showing soon.
+- The intern profile and review pages load their data once per request (React `cache()`); the page title used to load it a second time.
+- Tests: `tests/integration/postgres-photo-reads.test.ts` logs every query and fails if the drawer, review, scan save or photo route reads the whole column, and checks the screens show the same values as before.
+
 ### `fix/hours-and-workdays`: hours, workdays and small fixes from a live QA
 - Overview Hours progress treated a missing end date as today: an intern with no end date showed "End date" today and a pace like "−486h", and was listed under Behind pace and Finishing soon. Such interns now have no end date and no pace, and are left out of both lists (`paceDeltaMinutes`, `behindPaceRows`, `finishingSoonRows` in `src/lib/ui/hours.ts`).
 - DTR and History counted workdays before the internship start (an intern who started Dec 7 had "1 of 7 workdays" and "No attendance" rows for Dec 1–4). Counts and empty rows now run from the later of the range start and the internship start, to the earliest of the range end, the internship end and today (`countedRange` / `workdaysSoFar` in `src/lib/ui/dtr.ts`). The department DTR still counts the whole range.
@@ -146,4 +153,5 @@ Last updated: 2026-12-09.
 - **A missing end date is not today.** Internships may have no end date; show nothing and skip pace, never fall back to today.
 - **Clamp date ranges to the internship.** Days before the start or after the end are not missed workdays.
 - **"Published" is not "in effect".** A policy can be published for a later date. Pick the policy with `policyInEffectWhere` / `pickPolicyInEffect`, never just the highest published version.
+- **Don't `include` or return whole `attendance_scan` rows.** `location_evidence` holds the base64 photos. Use `select` without it, read the JSON fields you need with raw SQL (`location_evidence->'distanceMeters'`), and add `select: { id: true }` to scan creates and updates.
 - **Never write coordinates to the audit log.** `redactAuditValues` strips latitude and longitude keys; record that the pin moved instead.
