@@ -80,10 +80,13 @@ function networkLines(text: string): string[] {
 export function OfficeSettingsForm({
   office,
   currentIp,
+  networksUnavailable = false,
   mock,
 }: {
   office: OfficeSetupVM["office"];
   currentIp?: string;
+  /** The database has no Wi-Fi column yet (migration not applied): the list is read-only. */
+  networksUnavailable?: boolean;
   mock: boolean;
 }) {
   const [api] = useState(() => (mock ? createMockSetupApi() : createHttpSetupApi()));
@@ -283,6 +286,7 @@ export function OfficeSettingsForm({
         <textarea
           id="office-networks"
           rows={3}
+          disabled={networksUnavailable}
           value={networksText}
           onChange={(event) => {
             setNetworksText(event.target.value);
@@ -292,7 +296,7 @@ export function OfficeSettingsForm({
           placeholder="203.0.113.7"
           className="w-full rounded-btn border border-border bg-card px-3 py-2 font-mono text-sm text-foreground"
         />
-        {currentIp && !networks.includes(currentIp) ? (
+        {currentIp && !networksUnavailable && !networks.includes(currentIp) ? (
           <Button
             type="button"
             variant="outline"

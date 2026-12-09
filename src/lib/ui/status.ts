@@ -26,7 +26,7 @@ export type StatusKind =
   | { type: "account"; value: UserStatus }
   | { type: "internship"; value: InternshipStatus }
   | { type: "today"; value: "NOT_STARTED" }
-  | { type: "policy"; value: "DRAFT" | "ACTIVE" | "SUPERSEDED" }
+  | { type: "policy"; value: "DRAFT" | "ACTIVE" | "SCHEDULED" | "SUPERSEDED" }
   | { type: "checkpoint"; value: "ACTIVE" | "REVOKED" }
   | { type: "department"; value: "ACTIVE" | "INACTIVE" };
 
@@ -140,7 +140,13 @@ export function presentStatus(kind: StatusKind, audience: Audience): StatusPrese
     case "today":
       return ring("inactive", "No Time in yet");
     case "policy":
-      return kind.value === "DRAFT" ? ring("pend", "Draft") : kind.value === "ACTIVE" ? dot("settled", "Active") : ring("inactive", "Superseded");
+      return kind.value === "DRAFT"
+        ? ring("pend", "Draft")
+        : kind.value === "ACTIVE"
+          ? dot("settled", "Active")
+          : kind.value === "SCHEDULED"
+            ? ring("pend", "Scheduled")
+            : ring("inactive", "Superseded");
     case "checkpoint":
       return kind.value === "ACTIVE" ? dot("settled", "Active") : ring("inactive", "Revoked");
     case "department":

@@ -542,6 +542,7 @@ export async function getPolicies(version?: number): Promise<PoliciesVM> {
   const fallback = POLICY_VERSIONS.find((candidate) => candidate.state === "DRAFT") ?? POLICY_VERSIONS[0]!;
   const selected = POLICY_VERSIONS.find((candidate) => candidate.version === version) ?? fallback;
   return {
+    timeZone: OFFICE.timeZone,
     versions: POLICY_VERSIONS,
     selected,
     base: selected.copiedFrom ? POLICY_VERSIONS.find((candidate) => candidate.version === selected.copiedFrom) ?? null : null,

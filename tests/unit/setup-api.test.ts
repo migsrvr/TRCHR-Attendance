@@ -59,6 +59,18 @@ describe("setup API over HTTP", () => {
     });
   });
 
+  it("names the field a 400 refused, and passes on policy and setup problems", () => {
+    const issues = (path: string) => ({ error: { code: "VALIDATION_ERROR", details: { issues: [{ path, message: "Invalid" }] } } });
+    expect(setupErrorMessage(400, issues("rules.breakWindow.end"))).toBe("Check the break window end.");
+    expect(setupErrorMessage(400, issues("fromIso"))).toBe("Check the date it applies from.");
+    expect(setupErrorMessage(400, issues("somethingNew"))).toBe("Check the somethingNew field.");
+    expect(
+      setupErrorMessage(400, { error: { code: "INVALID_POLICY", message: "The schedule must end after it starts." } }),
+    ).toBe("The schedule must end after it starts.");
+    expect(setupErrorMessage(503, { error: { code: "QR_KEYS_NOT_SET" } })).toBe("QR signing keys are not set up. Tell IT.");
+    expect(setupErrorMessage(503, { error: { code: "SCHEMA_BEHIND" } })).toBe("The database needs an update. Tell IT.");
+  });
+
   it("shows the server's wording for a bad office network", async () => {
     const bad = '"10.0.0.0/8" is not a range of at least /16.';
     vi.stubGlobal(

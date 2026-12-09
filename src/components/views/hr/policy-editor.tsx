@@ -6,10 +6,11 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PolicyExample } from "@/components/views/hr/policy-example";
 import { createHttpSetupApi, createMockSetupApi } from "@/lib/setup/api";
-import { formatDuration, formatShortDate } from "@/lib/ui/format";
+import { formatDuration, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import {
   changedFields,
   parseDuration,
+  policyStartProblem,
   ROUNDING_OPTIONS,
   roundingLabel,
   validatePolicy,
@@ -21,6 +22,12 @@ import type { PolicyVersionVM } from "@/lib/ui/view-models";
 import { cn } from "@/lib/utils";
 
 const TIME = "h-9 rounded-btn border border-border bg-card px-2.5 font-mono text-[13px] text-foreground";
+function nextDayIso(iso: string): string {
+  const date = new Date(`${iso}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 const ROW = "grid gap-3 border-b border-hairline py-4 last:border-b-0 sm:grid-cols-[160px_minmax(0,1fr)]";
 
 function RowLabel({ title, hint }: { title: string; hint?: string }) {
@@ -37,24 +44,36 @@ export function PolicyEditor({
   draft,
   base,
   example,
+  timeZone,
+  todayIso: todayIsoProp,
   mock,
 }: {
   draft: PolicyVersionVM;
   base: PolicyVersionVM | null;
   example: { start: string; end: string }[];
+  /** Office time zone: "tomorrow" is the office's tomorrow. */
+  timeZone: string;
+  /** Fixed office date for tests; otherwise today at the office. */
+  todayIso?: string;
   mock: boolean;
 }) {
   const [api] = useState(() => (mock ? createMockSetupApi() : createHttpSetupApi()));
   const [rules, setRules] = useState<PolicyRules>(draft.rules);
   const [capText, setCapText] = useState(formatDuration(draft.rules.capMinutes));
-  const [fromIso, setFromIso] = useState(draft.fromIso);
+  const todayIso = todayIsoProp ?? officeDateIso(new Date(), timeZone);
+  const tomorrowIso = nextDayIso(todayIso);
+  // A draft made on an earlier day may still say today or earlier; the server refuses that.
+  const [fromIso, setFromIso] = useState(() => (draft.fromIso > todayIso ? draft.fromIso : tomorrowIso));
   const [state, setState] = useState<{ kind: "idle" | "saving" | "publishing" | "saved" | "published" } | { kind: "error"; message: string }>({ kind: "idle" });
   const confirmRef = useRef<HTMLDialogElement>(null);
 
   const cap = parseDuration(capText);
   const current: PolicyRules = { ...rules, capMinutes: cap ?? 0 };
   const errors = validatePolicy(current);
-  const valid = Object.keys(errors).length === 0;
+  const rulesValid = Object.keys(errors).length === 0;
+  const startProblem = policyStartProblem(fromIso, todayIso);
+  const valid = rulesValid && !startProblem;
+  const fromLabel = startProblem ? "the chosen date" : formatShortDate(fromIso);
   const changes = base ? changedFields(base.rules, current) : [];
   const update = (patch: Partial<PolicyRules>) => {
     setRules((previous) => ({ ...previous, ...patch }));
@@ -85,7 +104,7 @@ export function PolicyEditor({
       <div role="status" className="m-5 flex items-start gap-3 rounded-btn bg-pend-bg px-4 py-3">
         <CheckCircle2 aria-hidden="true" className="mt-0.5 size-[18px] shrink-0 text-settled" />
         <p className="text-sm leading-[21px]">
-          Version {draft.version} is published and locked. Office days from {formatShortDate(fromIso)} use it; earlier days keep
+          Version {draft.version} is published and locked. Office days from {fromLabel} use it; earlier days keep
           their version.
         </p>
       </div>
@@ -102,10 +121,23 @@ export function PolicyEditor({
             {changes.length === 0 ? "no changes yet" : `${changes.length} change${changes.length === 1 ? "" : "s"} so far`}
           </p>
         </div>
-        <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-          Applies from
-          <input type="date" value={fromIso} onChange={(event) => setFromIso(event.target.value)} className={TIME} />
-        </label>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+            Applies from
+            <input
+              type="date"
+              value={fromIso}
+              min={tomorrowIso}
+              onChange={(event) => {
+                setFromIso(event.target.value);
+                if (state.kind !== "idle") setState({ kind: "idle" });
+              }}
+              aria-invalid={startProblem ? true : undefined}
+              className={cn(TIME, "aria-[invalid=true]:border-attn")}
+            />
+          </label>
+          {startProblem ? <p className="text-xs font-medium text-attn">{startProblem}</p> : null}
+        </div>
       </div>
 
       <div className="px-5">
@@ -138,6 +170,7 @@ export function PolicyEditor({
               <input type="time" aria-label="Start" value={rules.start} onChange={(event) => update({ start: event.target.value })} className={TIME} />
               to
               <input type="time" aria-label="End" value={rules.end} onChange={(event) => update({ end: event.target.value })} className={TIME} />
+              {rules.end === "24:00" ? <span>Ends at midnight</span> : null}
               {was("start", rules.start) ?? was("end", rules.end)}
             </div>
             {errors.workdays || errors.schedule ? <p className="text-xs font-medium text-attn">{errors.workdays ?? errors.schedule}</p> : null}
@@ -237,12 +270,16 @@ export function PolicyEditor({
       </div>
 
       <div className="px-5 pb-4">
-        <PolicyExample rules={current} sessions={example} />
+        {rulesValid ? (
+          <PolicyExample rules={current} sessions={example} />
+        ) : (
+          <p className="rounded-btn bg-background px-4 py-3 text-xs text-muted-foreground">Fix the fields above to see the example.</p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-hairline px-5 py-4">
         <p className="mr-auto min-w-0 basis-full text-xs leading-[18px] text-muted-foreground sm:basis-auto sm:max-w-sm">
-          Once published, version {draft.version} is locked. Days before {formatShortDate(fromIso)} keep version{" "}
+          Once published, version {draft.version} is locked. Days before {fromLabel} keep version{" "}
           {base?.version ?? draft.version - 1}.
         </p>
         {state.kind === "saved" ? (
@@ -272,7 +309,7 @@ export function PolicyEditor({
           Publish version {draft.version}?
         </h2>
         <p className="mt-2 text-sm leading-[21px] text-muted-foreground">
-          It applies to office days from {formatShortDate(fromIso)} and can&apos;t be edited afterwards. Past days are never
+          It applies to office days from {fromLabel} and can&apos;t be edited afterwards. Past days are never
           recalculated.
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">

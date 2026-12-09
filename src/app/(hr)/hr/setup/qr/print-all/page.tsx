@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { PrintAllButton, QrSvg } from "@/components/views/hr/qr-print";
+import { QrKeysMissingNotice } from "@/components/views/hr/setup-shared";
 import { requirePageStaff } from "@/lib/auth/session";
+import { isAppErrorCode } from "@/lib/http/errors";
 import { formatLongDate } from "@/lib/ui/format";
 import { getAllActiveCheckpointPrints } from "@/lib/ui/queries/hr";
 
@@ -13,7 +15,21 @@ export const metadata: Metadata = {
 /** Multi-page printable bundle: one poster per page (Time in, Time out, etc.) for monthly office posting. */
 export default async function QrPrintAllPage() {
   await requirePageStaff("/hr/setup", { action: "edit_setup", fallback: "/hr/setup" });
-  const { officeName, items: all } = await getAllActiveCheckpointPrints();
+  let loaded: Awaited<ReturnType<typeof getAllActiveCheckpointPrints>>;
+  try {
+    loaded = await getAllActiveCheckpointPrints();
+  } catch (error) {
+    if (!isAppErrorCode(error, "QR_KEYS_NOT_SET")) throw error;
+    return (
+      <main className="mx-auto flex min-h-screen max-w-xl flex-col items-start gap-6 bg-white px-6 py-10 text-foreground">
+        <Link href="/hr/setup" className="text-sm font-semibold text-primary hover:underline">
+          ← Back to Office and QR
+        </Link>
+        <QrKeysMissingNotice />
+      </main>
+    );
+  }
+  const { officeName, items: all } = loaded;
   const items = all.flatMap(({ checkpoint, token }) => (token ? [{ checkpoint, token }] : []));
   const expired = all.filter((item) => !item.token).map((item) => item.checkpoint);
 

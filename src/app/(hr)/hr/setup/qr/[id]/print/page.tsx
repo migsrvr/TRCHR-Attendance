@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { QrPrint } from "@/components/views/hr/qr-print";
+import { QrKeysMissingNotice } from "@/components/views/hr/setup-shared";
 import { requirePageStaff } from "@/lib/auth/session";
+import { isAppErrorCode } from "@/lib/http/errors";
 import { formatLongDate } from "@/lib/ui/format";
 import { getCheckpointPrint } from "@/lib/ui/queries/hr";
 
@@ -17,7 +19,20 @@ export const metadata: Metadata = {
 export default async function QrPrintPage({ params }: { params: Params }) {
   // Layouts render in parallel with pages, so the page guards its own data.
   await requirePageStaff("/hr/setup", { action: "edit_setup", fallback: "/hr/setup" });
-  const data = await getCheckpointPrint((await params).id);
+  let data: Awaited<ReturnType<typeof getCheckpointPrint>>;
+  try {
+    data = await getCheckpointPrint((await params).id);
+  } catch (error) {
+    if (!isAppErrorCode(error, "QR_KEYS_NOT_SET")) throw error;
+    return (
+      <main className="mx-auto flex min-h-screen max-w-xl flex-col items-start gap-6 bg-white px-6 py-10 text-foreground">
+        <Link href="/hr/setup" className="text-sm font-semibold text-primary hover:underline">
+          ← Back to Office and QR
+        </Link>
+        <QrKeysMissingNotice />
+      </main>
+    );
+  }
   if (!data) notFound();
   const { checkpoint } = data;
   const word = checkpoint.action === "IN" ? "Time in" : "Time out";

@@ -77,10 +77,10 @@ export async function signQrCredential(
   return `${QR_TOKEN_PREFIX}${jws}`;
 }
 
-/** Load the server QR keyring and active kid from environment variables. */
-export function loadQrKeyringConfig(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): QrKeyringConfig {
+type QrEnv = Readonly<Record<string, string | undefined>>;
+
+/** Reads the keyring, or says what is wrong with it (never showing a key). */
+function readQrKeyring(env: QrEnv): { config: QrKeyringConfig } | { problem: string } {
   const issuer = env.QR_ISSUER?.trim() || "trchr:office";
   const audience = env.QR_AUDIENCE?.trim() || "trchr:attendance";
   const activeKid = env.QR_ACTIVE_KID?.trim() || "k1";
@@ -89,22 +89,42 @@ export function loadQrKeyringConfig(
   let keyring: Record<string, string> = {};
 
   if (rawJson) {
-    const parsed: unknown = JSON.parse(rawJson);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      return { problem: "QR_SIGNING_KEYS_JSON is not valid JSON." };
+    }
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new Error("QR_SIGNING_KEYS_JSON must be a JSON object mapping kid to secret");
+      return { problem: "QR_SIGNING_KEYS_JSON must map key ids to secrets." };
     }
     for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
       if (typeof v === "string" && v.length >= MIN_SECRET_LENGTH) {
         keyring[k] = v;
       }
     }
-  } else if (env.QR_SIGNING_KEY_SECRET && env.QR_SIGNING_KEY_SECRET.length >= MIN_SECRET_LENGTH) {
-    keyring = { [activeKid]: env.QR_SIGNING_KEY_SECRET };
+  } else if (env.QR_SIGNING_KEY_SECRET) {
+    if (env.QR_SIGNING_KEY_SECRET.length >= MIN_SECRET_LENGTH) keyring = { [activeKid]: env.QR_SIGNING_KEY_SECRET };
+  } else {
+    return { problem: "QR signing keys are not set." };
   }
 
   if (!keyring[activeKid]) {
-    throw new Error(`QR signing key not configured for active kid "${activeKid}"`);
+    return { problem: `No QR signing key of at least ${MIN_SECRET_LENGTH} characters for the active key id "${activeKid}".` };
   }
 
-  return { issuer, audience, activeKid, keyring };
+  return { config: { issuer, audience, activeKid, keyring } };
+}
+
+/** What is wrong with the QR signing keys, or null when they work. Safe to show: it never includes a key. */
+export function qrKeysProblem(env: QrEnv = process.env): string | null {
+  const result = readQrKeyring(env);
+  return "problem" in result ? result.problem : null;
+}
+
+/** Load the server QR keyring and active kid from environment variables. */
+export function loadQrKeyringConfig(env: QrEnv = process.env): QrKeyringConfig {
+  const result = readQrKeyring(env);
+  if ("problem" in result) throw new Error(result.problem);
+  return result.config;
 }
