@@ -104,7 +104,7 @@ export function RowActions({ name, links }: { name: string; links: { href: strin
       >
         {links.map((link) => (
           <li key={link.href}>
-            <Link href={link.href} className="block rounded-btnsm px-3 py-2 text-[13px] text-foreground hover:bg-muted">
+            <Link href={link.href} prefetch={false} className="block rounded-btnsm px-3 py-2 text-[13px] text-foreground hover:bg-muted">
               {link.label}
             </Link>
           </li>

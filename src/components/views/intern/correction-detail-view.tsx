@@ -98,7 +98,7 @@ export function CorrectionDetailView({ data, mock }: { data: CorrectionDetailVM;
           Need a different time?{" "}
           <Link
             href={`/corrections/new?date=${data.dateIso}&replace=${encodeURIComponent(data.id)}`}
-            className="font-semibold text-primary"
+            className="inline-flex min-h-11 items-center font-semibold text-primary"
           >
             Send a new request
           </Link>

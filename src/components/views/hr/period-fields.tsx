@@ -18,7 +18,8 @@ const INPUT = "h-9 w-full rounded-btn border border-border bg-card px-3 text-[13
 const shortRange = (range: { from: string; to: string }) => formatRange(range.from, range.to).replace(/, \d{4}/g, "");
 
 /**
- * Period choices drawn as a 2×2 segmented control, plus From/To dates. A
+ * Period choices drawn as a segmented control (two per row when they fit;
+ * a label never wraps, the row does), plus From/To dates. A
  * preset fills its dates from the office's today; editing a date switches to
  * Custom. Works without JavaScript too: the server works presets out itself.
  */
@@ -54,12 +55,12 @@ export function PeriodFields({
   return (
     <fieldset className="flex flex-col gap-2.5">
       <legend className="mb-2 text-[13px] font-semibold leading-[18px]">Period</legend>
-      <div className="grid grid-cols-2 gap-1 rounded-btn bg-muted p-1">
+      <div className="flex flex-wrap gap-1 rounded-btn bg-muted p-1">
         {OPTIONS.map((option) => (
           <label
             key={option.value}
             className={cn(
-              "flex min-h-[44px] cursor-pointer flex-col items-center justify-center rounded-btnsm px-2 py-1 text-center text-[13px] leading-[16px] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring",
+              "flex min-h-[44px] grow basis-[calc(50%-0.125rem)] cursor-pointer flex-col items-center justify-center whitespace-nowrap rounded-btnsm px-2 py-1 text-center text-[13px] leading-[16px] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring",
               period === option.value ? "bg-card font-semibold text-foreground shadow-card" : "font-medium text-muted-foreground",
             )}
           >

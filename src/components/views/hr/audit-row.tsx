@@ -30,7 +30,7 @@ export function AuditRow({ entry }: { entry: AuditEntryVM }) {
         <td className={TD}>{entry.action}</td>
         <td className={TD}>
           {entry.record.href ? (
-            <Link href={entry.record.href} className="font-semibold text-primary hover:underline">
+            <Link href={entry.record.href} prefetch={false} className="font-semibold text-primary hover:underline">
               {entry.record.label}
             </Link>
           ) : (

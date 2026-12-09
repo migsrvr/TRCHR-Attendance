@@ -41,7 +41,7 @@ export function SignOutButton({
       title="Sign out"
       className={cn(
         "inline-flex items-center justify-center gap-1.5 rounded-btn text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60",
-        compact ? "size-9" : "h-9 px-2.5",
+        compact ? "size-11" : "h-9 px-2.5",
         className,
       )}
     >

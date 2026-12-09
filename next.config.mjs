@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // No "X-Powered-By: Next.js" header: it only tells visitors what the server runs.
+  poweredByHeader: false,
   async headers() {
     const isProd = process.env.NODE_ENV === "production";
     const csp = [
