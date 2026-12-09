@@ -5,14 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { PasswordField } from "@/components/ui/password-field";
-import { createHttpAuthApi, createMockAuthApi, type SignInFailure } from "@/lib/auth/client-api";
-
-const FAILURE_MESSAGE: Record<SignInFailure, string> = {
-  invalid: "That email and password don't match. Check both and try again.",
-  disabled: "This account is turned off. Ask HR if you think that's a mistake.",
-  "rate-limited": "Too many tries. Wait a minute, then try again.",
-  network: "Couldn't reach the server. Check your connection and try again.",
-};
+import { createHttpAuthApi, createMockAuthApi, signInFailureMessage } from "@/lib/auth/client-api";
 
 /** Only same-site paths are followed after sign-in (no open redirects). */
 function safeNext(next?: string): string | undefined {
@@ -51,7 +44,7 @@ export function SignInForm({ mock, next, passwordSaved }: { mock: boolean; next?
       return;
     }
     setSending(false);
-    setError(FAILURE_MESSAGE[result.reason]);
+    setError(signInFailureMessage(result.reason));
   }
 
   return (

@@ -3,9 +3,10 @@
  * Every change is written to the audit log server-side.
  */
 
+import { sendJson, serverErrorMessage, type ApiResult } from "@/lib/http/client-fetch";
 import type { PolicyRules } from "@/lib/ui/policy";
 
-export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
+export type { ApiResult };
 
 export interface SaveOfficeInput {
   officeId?: string;
@@ -53,8 +54,6 @@ export interface SetupApi {
   setDepartmentActive(id: string, active: boolean): Promise<ApiResult<{ active: boolean }>>;
 }
 
-const GENERIC = "Couldn't save. Check your connection and try again.";
-
 const MESSAGES: Record<string, string> = {
   NAME_TAKEN: "A department already has that name. Names must be unique.",
   VERSION_LOCKED: "That version is in use, so it's locked. Start a new draft instead.",
@@ -70,7 +69,7 @@ const MESSAGES: Record<string, string> = {
 /** Errors whose server message names what to fix, shown as the server wrote it. */
 const SERVER_WORDED = new Set(["INVALID_NETWORK"]);
 
-export function setupErrorMessage(status: number, body: unknown): string {
+function knownSetupError(status: number, body: unknown): string | undefined {
   const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
   const code = error?.code;
   if (typeof code === "string" && SERVER_WORDED.has(code) && typeof error?.message === "string" && error.message) {
@@ -78,23 +77,15 @@ export function setupErrorMessage(status: number, body: unknown): string {
   }
   if (typeof code === "string" && MESSAGES[code]) return MESSAGES[code];
   if (status === 403) return MESSAGES.FORBIDDEN!;
-  return GENERIC;
+  return undefined;
 }
 
-async function send<T>(url: string, body: unknown, method: "POST" | "PATCH" = "POST"): Promise<ApiResult<T>> {
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      body: JSON.stringify(body),
-    });
-    const json: unknown = await response.json().catch(() => null);
-    return response.ok ? { ok: true, value: json as T } : { ok: false, message: setupErrorMessage(response.status, json) };
-  } catch {
-    return { ok: false, message: GENERIC };
-  }
+export function setupErrorMessage(status: number, body: unknown): string {
+  return knownSetupError(status, body) ?? serverErrorMessage(status, body);
+}
+
+function send<T>(url: string, body: unknown, method: "POST" | "PATCH" = "POST"): Promise<ApiResult<T>> {
+  return sendJson<T>(url, { method, body, known: knownSetupError });
 }
 
 export function createHttpSetupApi(base = "/api/v1/hr"): SetupApi {

@@ -26,6 +26,16 @@ Last updated: 2026-12-09.
 
 ## Fixed
 
+### `fix/client-requests`: errors blamed the connection, and slow requests never ended
+- Six client API modules (accounts, setup, corrections, reviews, HR team, attendance) each had a copy of `send()`. Any error code they did not know (500, 429, 400, 404, 413...) showed "Check your connection", though the server had replied. Sign-in showed "Couldn't reach the server" for a 500. Nothing had a time limit, so a stalled request on a weak phone connection spun forever.
+- They now share `src/lib/http/client-fetch.ts` (`sendJson`, `requestJson`):
+  - Requests stop after 15 s ("This is taking too long...").
+  - Only a request that got no reply says "Couldn't reach the server".
+  - Other replies say "Something went wrong on our side. Reference xxxxxxxx." (the first 8 characters of the correlation id), adding "Try again in a moment." when the error is retryable.
+  - A 429 says how many seconds to wait (`Retry-After`, else `details.retryAfterSeconds`).
+- Each module's own messages still come first. Sign-in and set password have new `"server"` and `"timeout"` reasons; their wording is in `signInFailureMessage` and `setPasswordFailureMessage` in `src/lib/auth/client-api.ts`. Scanning keeps its own timeout and receipt check.
+- Tests: `tests/unit/client-fetch.test.ts`, `tests/unit/attendance-api.test.ts`, and HTTP cases in the other `*-api` tests.
+
 ### `perf/photo-reads`: screens read scan photos they did not show
 - Selfies and poster photos are stored as base64 inside `attendance_scan.location_evidence` (up to about 100 kB each). The session drawer, the correction review, the scan save (previous scan's location, and every saved scan row sent back by the insert) and Mark checked read the whole column, photos included, though they use only a few small fields. Opening a drawer or a review with a few photo scans moved several hundred kB from the database each time.
 - They now read only the fields they show: `readScanEvidenceSummaries` in `src/modules/attendance/scan-evidence.ts` returns distance, accuracy, radius, selfie hash and whether each photo is there. Inserts and updates on scans return only the id.
@@ -135,7 +145,7 @@ Last updated: 2026-12-09.
 - **What the phone sends is a claim, not proof.** Location, its timestamp and the photo checks are all reported by the phone. Treat them as help for honest phones; anything meant to stop cheating needs something the phone cannot fake.
 - **Read a row again after taking the lock.** A value read before `FOR UPDATE` may be out of date once the lock is held (the scan intent race).
 - **One source of truth for rules shared by screen and server.** Password lengths live only in `src/lib/ui/password.ts`.
-- **Never report an unknown server error as a connection problem.** "network" in `src/lib/auth/client-api.ts` means no reply arrived.
+- **Never report an unknown server error as a connection problem.** Client requests go through `src/lib/http/client-fetch.ts`: "network" there means no reply arrived, a timeout is its own message, and any reply gets a server message with a reference. Do not add another `fetch` wrapper.
 - **Sample-data tests do not exercise the real routes.** `npm run test:e2e` uses mock APIs. Anything touching auth, scanning or the database needs a test in `tests/e2e-real/` (`npm run test:e2e:real`).
 - **Prisma loads `.env`.** Integration tests must override every value they rely on (for example clear `QR_SIGNING_KEYS_JSON`), or the developer's keyring wins.
 - **The database exclusion constraint ignores open sessions.** Overlap checks involving an open session must be done in code, and only for the same date.

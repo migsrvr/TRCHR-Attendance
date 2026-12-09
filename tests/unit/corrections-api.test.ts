@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { correctionErrorMessage, createMockCorrectionsApi } from "@/lib/corrections/api";
+import { correctionErrorMessage, createHttpCorrectionsApi, createMockCorrectionsApi } from "@/lib/corrections/api";
 
 describe("correctionErrorMessage", () => {
   it("explains known error codes", () => {
@@ -17,7 +17,7 @@ describe("correctionErrorMessage", () => {
 
   it("falls back on the HTTP status", () => {
     expect(correctionErrorMessage(401, null)).toBe("You've been signed out. Sign in again, then send it again.");
-    expect(correctionErrorMessage(500, "boom")).toBe("Couldn't send. Check your connection and try again.");
+    expect(correctionErrorMessage(500, "boom")).toBe("Something went wrong on our side.");
   });
 });
 
@@ -47,5 +47,22 @@ describe("createMockCorrectionsApi", () => {
     const api = createMockCorrectionsApi({ delayMs: 0, fail: true });
     await expect(api.create(request)).resolves.toMatchObject({ ok: false });
     await expect(api.reply("corr-oct15", "x")).resolves.toMatchObject({ ok: false });
+  });
+});
+
+describe("corrections API over HTTP", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("tells a rate limit apart from a lost connection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: "RATE_LIMITED", retryable: true, details: { retryAfterSeconds: 20 } } }), { status: 429 }),
+      ),
+    );
+    await expect(createHttpCorrectionsApi().reply("corr-1", "More detail")).resolves.toEqual({
+      ok: false,
+      message: "Too many tries. Wait 20 seconds and try again.",
+    });
   });
 });

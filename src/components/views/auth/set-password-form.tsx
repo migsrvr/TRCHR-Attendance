@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button, ButtonLink } from "@/components/ui/button";
 import { PasswordField } from "@/components/ui/password-field";
-import { createHttpAuthApi, createMockAuthApi } from "@/lib/auth/client-api";
+import { createHttpAuthApi, createMockAuthApi, setPasswordFailureMessage } from "@/lib/auth/client-api";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 import { formatShortDate } from "@/lib/ui/format";
 import { checkPassword, MIN_PASSWORD_LENGTH } from "@/lib/ui/password";
@@ -85,12 +85,7 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
     }
     setSending(false);
     if (result.reason === "expired") setExpired(true);
-    else if (result.reason === "weak") setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
-    else if (result.reason === "privacy") setError("The privacy notice changed. Reload this page, then try again.");
-    else if (result.reason === "rate-limited") setError("Too many tries. Wait a minute, then try again.");
-    else if (result.reason === "server")
-      setError("Something went wrong on our side. Try again in a moment. If it keeps happening, tell HR.");
-    else setError("Couldn't save. Check your connection and try again.");
+    else setError(setPasswordFailureMessage(result.reason));
   }
 
   const message =

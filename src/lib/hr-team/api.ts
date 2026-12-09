@@ -2,6 +2,7 @@
  * Client-side HR team management API (/api/v1/hr/users/*).
  */
 
+import { sendJson, serverErrorMessage, type ApiResult } from "@/lib/http/client-fetch";
 import { newId } from "@/lib/ui/id";
 
 export interface InviteHrUserRequest {
@@ -22,7 +23,7 @@ export interface InvitedHrUser {
   emailSent?: boolean;
 }
 
-export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
+export type { ApiResult };
 
 export interface HrTeamApi {
   inviteHrUser(input: InviteHrUserRequest): Promise<ApiResult<InvitedHrUser>>;
@@ -30,8 +31,6 @@ export interface HrTeamApi {
   signOutEverywhere(userId: string): Promise<ApiResult<{ sessionsEnded: number }>>;
   setDisabled(userId: string, disabled: boolean): Promise<ApiResult<{ status: "ACTIVE" | "PENDING" | "DISABLED" }>>;
 }
-
-const GENERIC = "Couldn't save. Check your connection and try again.";
 
 const MESSAGES: Record<string, string> = {
   EMAIL_TAKEN: "That email already has an account.",
@@ -44,28 +43,20 @@ const MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "You've been signed out. Sign in again, then try again.",
 };
 
-export function hrTeamErrorMessage(status: number, body: unknown): string {
+function knownHrTeamError(status: number, body: unknown): string | undefined {
   const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
   if (typeof code === "string" && MESSAGES[code]) return MESSAGES[code];
   if (status === 401) return MESSAGES.UNAUTHENTICATED!;
   if (status === 403) return MESSAGES.FORBIDDEN!;
-  return GENERIC;
+  return undefined;
 }
 
-async function send<T>(url: string, body: unknown): Promise<ApiResult<T>> {
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      body: JSON.stringify(body),
-    });
-    const json: unknown = await response.json().catch(() => null);
-    return response.ok ? { ok: true, value: json as T } : { ok: false, message: hrTeamErrorMessage(response.status, json) };
-  } catch {
-    return { ok: false, message: GENERIC };
-  }
+export function hrTeamErrorMessage(status: number, body: unknown): string {
+  return knownHrTeamError(status, body) ?? serverErrorMessage(status, body);
+}
+
+function send<T>(url: string, body: unknown): Promise<ApiResult<T>> {
+  return sendJson<T>(url, { method: "POST", body, known: knownHrTeamError });
 }
 
 export function createHttpHrTeamApi(base = "/api/v1/hr"): HrTeamApi {

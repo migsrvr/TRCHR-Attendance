@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createMockReviewsApi, reviewErrorMessage } from "@/lib/reviews/api";
+import { createHttpReviewsApi, createMockReviewsApi, reviewErrorMessage } from "@/lib/reviews/api";
 import { validateDecisionNote } from "@/lib/ui/review-decision";
 
 describe("validateDecisionNote", () => {
@@ -29,6 +29,40 @@ describe("reviews API", () => {
 
   it("maps other errors to plain messages", () => {
     expect(reviewErrorMessage(409, { error: { code: "REQUEST_FINALIZED" } })).toMatch(/already decided/);
-    expect(reviewErrorMessage(500, null)).toMatch(/connection/);
+    expect(reviewErrorMessage(500, null)).toBe("Something went wrong on our side.");
+  });
+});
+
+describe("reviews API over HTTP", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const request = { correctionId: "corr-1", version: 3, decision: "APPROVE" as const, note: "Confirmed." };
+
+  it("flags a changed request as a conflict", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: "REQUEST_CHANGED" } }), { status: 409 })),
+    );
+    await expect(createHttpReviewsApi().decide(request)).resolves.toEqual({
+      ok: false,
+      conflict: true,
+      message: reviewErrorMessage(409, { error: { code: "REQUEST_CHANGED" } }),
+    });
+  });
+
+  it("reports a 500 as a server error and no reply as the connection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", correlationId: "deadbeef00" } }), { status: 500 })),
+    );
+    await expect(createHttpReviewsApi().decide(request)).resolves.toEqual({
+      ok: false,
+      conflict: false,
+      message: "Something went wrong on our side. Reference deadbeef.",
+    });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(createHttpReviewsApi().retryJev("corr-1")).resolves.toEqual({
+      ok: false,
+      message: "Couldn't reach the server. Check your connection and try again.",
+    });
   });
 });
