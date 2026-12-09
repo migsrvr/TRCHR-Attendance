@@ -7,10 +7,10 @@ export default defineConfig([
   ...nextTs,
   {
     rules: {
-      // New in eslint-config-next 16 (React Compiler rules). Existing camera and
-      // device code trips them; kept as warnings until it is reworked on its own.
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/refs": "warn",
+      "react-hooks/set-state-in-effect": "error",
+      "react-hooks/refs": "error",
+      "@next/next/no-location-assign-relative-destination": "error",
+      "import/no-anonymous-default-export": "error",
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "no-restricted-imports": [
         "error",

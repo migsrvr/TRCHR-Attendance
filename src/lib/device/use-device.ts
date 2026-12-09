@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 import { detectInAppBrowser, detectPlatform, type MobilePlatform } from "@/lib/device/platform";
 
@@ -9,19 +9,38 @@ export interface DeviceInfo {
   inApp: string | null;
 }
 
+const SERVER_DEVICE: DeviceInfo = { platform: "other", inApp: null };
+
+let cachedKey: string | null = null;
+let cachedDevice: DeviceInfo = SERVER_DEVICE;
+
+function subscribe(): () => void {
+  return () => {};
+}
+
+function getServerSnapshot(): DeviceInfo {
+  return SERVER_DEVICE;
+}
+
+/** The browser's value, cached so React gets the same object until the browser changes. */
+export function readClientDevice(): DeviceInfo {
+  const ua = navigator.userAgent;
+  const touchPoints = navigator.maxTouchPoints;
+  const key = `${ua}|${touchPoints}`;
+  if (key !== cachedKey) {
+    cachedKey = key;
+    cachedDevice = {
+      platform: detectPlatform(ua, touchPoints),
+      inApp: detectInAppBrowser(ua),
+    };
+  }
+  return cachedDevice;
+}
+
 /**
- * The intern's phone platform and in-app browser. Starts as "other" (the
- * server can't know), so the first render shows both iPhone and Android help.
+ * The intern's phone platform and in-app browser. Starts as "other" on the
+ * server (the server can't know), so SSR renders both iPhone and Android help.
  */
 export function useDevice(): DeviceInfo {
-  const [device, setDevice] = useState<DeviceInfo>({ platform: "other", inApp: null });
-
-  useEffect(() => {
-    setDevice({
-      platform: detectPlatform(navigator.userAgent, navigator.maxTouchPoints),
-      inApp: detectInAppBrowser(navigator.userAgent),
-    });
-  }, []);
-
-  return device;
+  return useSyncExternalStore(subscribe, readClientDevice, getServerSnapshot);
 }

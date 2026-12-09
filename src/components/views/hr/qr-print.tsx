@@ -16,11 +16,11 @@ export function QrSvg({
   onReady?: (svgMarkup: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
+  const [readyToken, setReadyToken] = useState<string | null>(null);
+  const ready = readyToken === token;
 
   useEffect(() => {
     let cancelled = false;
-    setReady(false);
     void import("@zxing/browser").then(({ BrowserQRCodeSvgWriter }) => {
       if (cancelled || !ref.current) return;
       const svg = new BrowserQRCodeSvgWriter().write(token, 320, 320);
@@ -28,7 +28,7 @@ export function QrSvg({
       svg.setAttribute("aria-label", `QR code for ${label}`);
       svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
       ref.current.replaceChildren(svg);
-      setReady(true);
+      setReadyToken(token);
       onReady?.(svg.outerHTML);
     });
     return () => {

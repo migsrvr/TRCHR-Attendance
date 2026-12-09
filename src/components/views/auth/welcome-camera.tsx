@@ -31,7 +31,7 @@ export function WelcomeCamera() {
     setAsking(true);
     const result = await requestCameraPermission();
     if (result === "granted") {
-      window.location.assign(NEXT);
+      window.location.assign(new URL(NEXT, window.location.origin).href);
       return;
     }
     setAsking(false);

@@ -40,6 +40,10 @@ test.describe("Real mode: attendance", () => {
       await takeFreshFix(phone.context, 3);
       await phone.page.getByTestId("confirm-selfie-btn").click();
       await expect(phone.page.getByRole("heading", { name: "Time in saved" })).toBeVisible({ timeout: 30_000 });
+
+      // Done reopens the camera on the same page; the IN poster again records nothing new.
+      await phone.page.getByRole("button", { name: "Done" }).click();
+      await expect(phone.page.getByText("You're already timed in")).toBeVisible({ timeout: 30_000 });
       return phone.context.storageState();
     });
 

@@ -18,7 +18,7 @@ Last updated: 2026-12-07.
 - HR cannot edit attendance directly; changes go through intern correction requests.
 - Rate limits are in memory, so each Vercel instance counts separately.
 - Runs on free tiers (Vercel Hobby, Neon Free). Limits and the accepted terms risk are in `docs/vercel-deployment.md`.
-- `npm audit` advisories remain in Vitest and esbuild (test and tooling only), Prisma 6's config loader (`effect`), `mailparser` (test inbox) and Zod 3; fixes need major upgrades.
+- `npm audit` advisories remain in Vitest, Vite and esbuild (test tooling only), Prisma 6's config loader (`effect`, `deepmerge-ts`) and Zod 3; fixes need major upgrades.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
@@ -48,7 +48,7 @@ Last updated: 2026-12-07.
 
 ### `try-nextjs-16`: link clicks that sometimes did nothing (Next.js 16 upgrade)
 - Next.js 15.5.29's client navigation sometimes fetched a page but never showed it. Measured with a loop that opens the review queue and clicks a review link at once: Next.js 15 lost 2 of 200 clicks; Next.js 16.5.0 lost 0 of 600.
-- Upgrade notes: `next lint` is gone (`npm run lint` is now `eslint .` with `eslint.config.mjs`, ESLint 9); `revalidateTag` needs a second argument (`{ expire: 0 }` keeps the immediate expiry); builds use Turbopack; Next.js updated `tsconfig.json`. New React hooks rules (`set-state-in-effect`, `refs`) are warnings for now: the scan, selfie, QR print and device code trip them.
+- Upgrade notes: `next lint` is gone (`npm run lint` is now `eslint .` with `eslint.config.mjs`, ESLint 9); `revalidateTag` needs a second argument (`{ expire: 0 }` keeps the immediate expiry); builds use Turbopack; Next.js updated `tsconfig.json`. New React hooks rules (`set-state-in-effect`, `refs`) started as warnings; they are errors since `fix/eslint-next16-clean`.
 - This also clears the `postcss` advisory that came with Next.js 15.
 
 ### `fix-qa-findings`: three issues found by Claude QA
