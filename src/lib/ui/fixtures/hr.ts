@@ -184,5 +184,7 @@ export const ANA_PROFILE = {
   lastSignInLabel: "today, 08:56",
   daysAttended: 49,
   rejectedScans: 1,
-  lastRejectedScan: { dateIso: "2026-09-22", reason: "poor accuracy" },
+  refusedScans: [
+    { dateIso: "2026-09-22", time: "08:51", reason: "Location not precise enough", distanceM: 48, accuracyM: 31 },
+  ],
 };

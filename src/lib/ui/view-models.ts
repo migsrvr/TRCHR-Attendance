@@ -276,7 +276,8 @@ export interface InternProfileVM {
     daysAttended: number;
     corrections: { total: number; approved: number; rejected: number; open: number };
     rejectedScans: number;
-    lastRejectedScan?: { dateIso: string; reason: string };
+    /** The last 10 refused scans, newest first. */
+    refusedScans: RefusedScanVM[];
   };
   policyLabel: string;
   schedule: { start: string; end: string };
@@ -342,6 +343,15 @@ export interface ReviewTimesVM {
   creditedMinutes: number;
 }
 
+export interface RefusedScanVM {
+  dateIso: string;
+  /** Office-local "HH:MM". */
+  time: string;
+  reason: string;
+  distanceM?: number;
+  accuracyM?: number;
+}
+
 export interface ReviewEvidenceVM {
   action: "Time in" | "Time out";
   /** Office-local, with seconds. */
@@ -351,6 +361,8 @@ export interface ReviewEvidenceVM {
   radiusM: number;
   accuracyM: number;
   accepted: boolean;
+  /** Why a refused scan was refused, in plain words. */
+  refusalReason?: string;
   /** Optional front-camera verification selfie captured in-app during scan. */
   photoDataUrl?: string;
   /** Optional rear-camera wall QR poster frame captured at QR decode. */

@@ -259,7 +259,7 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
         open: count("PENDING") + count("NEEDS_INFO"),
       },
       rejectedScans: ANA_PROFILE.rejectedScans,
-      lastRejectedScan: ANA_PROFILE.lastRejectedScan,
+      refusedScans: ANA_PROFILE.refusedScans,
     },
     account: { status: "ACTIVE", lastSignInLabel: ANA_PROFILE.lastSignInLabel },
     recentDays: OCTOBER_DAYS.filter((day) => day.dateIso >= daysBefore(SNAPSHOT_TODAY, 6)).reverse(),

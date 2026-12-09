@@ -15,6 +15,7 @@ import { invalidateOfficeCache } from "@/lib/db/cache";
 import { AppError } from "@/lib/http/errors";
 import { loadQrKeyringConfig, signQrCredential } from "@/lib/qr/signer";
 import { officeDateIso } from "@/lib/ui/format";
+import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS, officeLimitProblem } from "@/lib/ui/office-limits";
 import type { CheckpointVM, OfficeSetupVM, PoliciesVM, PolicyVersionVM } from "@/lib/ui/view-models";
 import { dateToIso, policyToUiRules } from "@/modules/attendance/credit";
 import { recordAuditEvent } from "@/modules/audit";
@@ -298,13 +299,24 @@ export async function listPolicyVersions(selectedVersion?: number): Promise<Poli
 export async function updateOfficeSettings(
   input: UpdateOfficeSettingsInput,
 ): Promise<{ readonly officeId: string; readonly settingsVersion: number }> {
-  if (!Number.isInteger(input.radiusM) || input.radiusM < 10 || input.radiusM > 500) {
-    throw new AppError(400, "INVALID_RADIUS", "Geofence radius must be an integer between 10 and 500 meters.", false);
+  const limitProblem = officeLimitProblem(input.radiusM, input.maxAccuracyM);
+  if (limitProblem === "radius") {
+    throw new AppError(
+      400,
+      "INVALID_RADIUS",
+      `Geofence radius must be an integer between ${OFFICE_RADIUS_LIMITS.min} and ${OFFICE_RADIUS_LIMITS.max} meters.`,
+      false,
+    );
   }
-  if (!Number.isInteger(input.maxAccuracyM) || input.maxAccuracyM < 5 || input.maxAccuracyM > 100) {
-    throw new AppError(400, "INVALID_ACCURACY", "Max accuracy must be an integer between 5 and 100 meters.", false);
+  if (limitProblem === "accuracy") {
+    throw new AppError(
+      400,
+      "INVALID_ACCURACY",
+      `Max accuracy must be an integer between ${OFFICE_ACCURACY_LIMITS.min} and ${OFFICE_ACCURACY_LIMITS.max} meters.`,
+      false,
+    );
   }
-  if (input.maxAccuracyM >= input.radiusM) {
+  if (limitProblem === "accuracy-not-below-radius") {
     throw new AppError(400, "ACCURACY_EXCEEDS_RADIUS", "Max accuracy must be smaller than geofence radius.", false);
   }
   if (input.latitude !== undefined && (!Number.isFinite(input.latitude) || input.latitude < -90 || input.latitude > 90)) {

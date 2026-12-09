@@ -2,15 +2,20 @@
  * Office vicinity cybersecurity & anti-spoofing verifiers
  * (Technical Design v1.0 sections 5, 6, and 10).
  *
- * Defends against:
+ * What these checks catch, and what they don't. Location, its timestamp and
+ * the photo fields are all reported by the phone, so a modified client or a
+ * fake-GPS app that reports a believable accuracy passes. HR looking at the
+ * photos is the real check (docs/known-issues.md, Known limits).
+ *
  * 1. Native Camera / Google Lens / URL scanning (non-URL token check).
- * 2. Pre-cached or stale GPS replay (capturedAtUtc >= intent.issuedAtUtc - 2s).
- * 3. Fake-GPS / Mock-Location apps (rejects synthetic accuracy <= 0.5m and
- *    flags zero-jitter duplicate coordinates across consecutive scans).
- * 4. Virtual / covered / tampered camera feeds (verifies photo data URL format,
- *    SHA-256 integrity digest, and minimum pixel luma standard deviation).
- * 5. Buddy punching (detects two different interns scanning from the same
- *    HttpOnly device token within 12 hours and flags for HR review).
+ * 2. An honest phone's cached or stale fix (capturedAtUtc >= intent.issuedAtUtc - 2s).
+ * 3. Crude fake GPS: refuses accuracy <= 0.5 m, which no real phone reports, and
+ *    flags identical coordinates on consecutive scans. Fake-GPS apps that
+ *    report a normal accuracy are not caught.
+ * 4. A covered or blank camera: checks the photo's format, size and the
+ *    brightness variation the phone reports. The server does not decode the image.
+ * 5. Buddy punching: flags two interns scanning from the same device cookie
+ *    within 12 hours. Clearing cookies avoids it.
  */
 
 import { MAX_PHOTO_DATA_URL_CHARS } from "@/lib/ui/scan-state";

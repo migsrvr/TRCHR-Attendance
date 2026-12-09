@@ -42,6 +42,10 @@ describe("failureCopy", () => {
     expect(copy.secondary).toEqual({ label: "Request a correction", href: "/corrections/new" });
   });
 
+  it("does not claim a refused scan stays hidden from HR (its photos and location are kept)", () => {
+    expect(failureCopy({ reason: "outside" }, "TIME_IN").body).toBe("HR can see this attempt.");
+  });
+
   it("omits facts the server didn't send", () => {
     expect(failureCopy({ reason: "outside" }, "TIME_IN").facts).toEqual([]);
   });
