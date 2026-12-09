@@ -99,7 +99,7 @@ export function ScanSelfieView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 p-4">
       <div className="rounded-lg border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -168,7 +168,7 @@ export function ScanSelfieView({
           >
             {capturing ? "Verifying photo…" : `Take selfie & save ${actionLabel}`}
           </Button>
-          <Button type="button" variant="outline" className="h-10 w-full" onClick={onCancel} disabled={capturing}>
+          <Button type="button" variant="outline" className="h-11 w-full" onClick={onCancel} disabled={capturing}>
             Cancel
           </Button>
         </div>

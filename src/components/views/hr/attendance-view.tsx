@@ -67,7 +67,7 @@ function Row({ row, day, data }: { row: AttendanceRowVM; day: AttendanceDayVM; d
   return (
     <tr aria-current={selected ? "true" : undefined} data-attendance-row className={cn(selected && "bg-muted")}>
       <td className={cn(TD, "pl-5")}>
-        <Link href={attendanceHref(data, row.id)} className="font-semibold text-foreground hover:underline">
+        <Link href={attendanceHref(data, row.id)} prefetch={false} className="font-semibold text-foreground hover:underline">
           {row.internName}
         </Link>
         <div className="text-xs text-muted-foreground">{row.department}</div>
@@ -79,7 +79,7 @@ function Row({ row, day, data }: { row: AttendanceRowVM; day: AttendanceDayVM; d
           {row.note ? (
             <>
               {" · "}
-              <Link href={row.note.href} className="font-sans font-semibold text-primary hover:underline">
+              <Link href={row.note.href} prefetch={false} className="font-sans font-semibold text-primary hover:underline">
                 {row.note.label}
               </Link>
             </>
@@ -215,7 +215,7 @@ function SessionPanel({
                     {scan.time}
                   </span>
                   <span className="min-w-0 flex-1">
-                    {scan.qrLabel} <span className="text-xs text-muted-foreground">· {scan.distanceM} m</span>
+                    {scan.qrLabel} <span className="whitespace-nowrap text-xs text-muted-foreground">· {scan.distanceM} m</span>
                   </span>
                   <StatusMark kind={{ type: "scan", value: scan.accepted ? "ACCEPTED" : "REJECTED" }} audience="hr" />
                 </div>

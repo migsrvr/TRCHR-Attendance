@@ -100,6 +100,7 @@ export function PoliciesView({
                   <li key={version.version}>
                     <Link
                       href={`/hr/setup/policies?version=${version.version}`}
+                      prefetch={false}
                       aria-current={current ? "page" : undefined}
                       className={cn(
                         "flex items-center justify-between gap-3 border-t border-hairline px-5 py-3 hover:bg-muted",

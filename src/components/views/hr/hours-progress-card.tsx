@@ -50,7 +50,7 @@ function HoursTable({ rows }: { rows: HoursRowVM[] }) {
             return (
               <tr key={row.internId} className="group">
                 <td className={cn(TD, "pl-5")}>
-                  <Link href={`/hr/interns/${row.internId}`} className="text-[13px] font-semibold text-foreground hover:underline">
+                  <Link href={`/hr/interns/${row.internId}`} prefetch={false} className="text-[13px] font-semibold text-foreground hover:underline">
                     {row.name}
                   </Link>
                   <div className="text-xs leading-[18px] text-muted-foreground">{row.department}</div>
