@@ -9,6 +9,7 @@ import { cache } from "react";
 import { allowedFor, ROLE_LABEL } from "@/lib/auth/permissions";
 import { isMockModeEnabled, requirePageStaff } from "@/lib/auth/session";
 import { getCachedOfficeMetadata } from "@/lib/db/cache";
+import { isUuid } from "@/lib/http/ids";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysSoFar } from "@/lib/ui/dtr";
 import { ATTENDANCE_DAYS, ATTENDANCE_PERIOD_LABEL, canAskForCorrection, SESSION_EXTRAS } from "@/lib/ui/fixtures/attendance";
@@ -203,7 +204,8 @@ function hrCorrectionStatus(id: string, value: (typeof CORRECTIONS)[number]["sta
 
 async function loadInternProfile(id: string): Promise<InternProfileVM | null> {
   if (!shouldUseFixtures()) {
-    return liveGetInternProfile(id);
+    // A malformed id names no record (sample data uses short ids, so only here).
+    return isUuid(id) ? liveGetInternProfile(id) : null;
   }
   const row = INTERN_ROWS.find((candidate) => candidate.id === id);
   if (!row || row.tab === "pending") return null;
@@ -310,7 +312,7 @@ export async function getReviewQueue(filters: {
 
 async function loadReviewDetail(id: string): Promise<ReviewDetailVM | null> {
   if (!shouldUseFixtures()) {
-    return liveGetCorrectionForReview(id);
+    return isUuid(id) ? liveGetCorrectionForReview(id) : null;
   }
   return REVIEW_DETAILS[id] ?? null;
 }
@@ -603,7 +605,7 @@ export async function getCheckpointPrint(
   id: string,
 ): Promise<{ checkpoint: CheckpointVM; token: string | null; officeName: string } | null> {
   if (!shouldUseFixtures()) {
-    return liveIssueCheckpointToken(id);
+    return isUuid(id) ? liveIssueCheckpointToken(id) : null;
   }
   const checkpoint = CHECKPOINTS.find((candidate) => candidate.id === id);
   if (!checkpoint || (checkpoint.status.type === "checkpoint" && checkpoint.status.value === "REVOKED")) return null;

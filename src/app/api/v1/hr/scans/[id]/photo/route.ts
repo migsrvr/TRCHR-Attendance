@@ -4,10 +4,9 @@ import { requireApiCan } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { AppError, errorResponse } from "@/lib/http/errors";
 import { getCorrelationId } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 
 export const dynamic = "force-dynamic";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function decodeDataUrl(dataUrl: string): { readonly buffer: Buffer; readonly contentType: string } | null {
   const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim());
@@ -32,10 +31,7 @@ export async function GET(
   const correlationId = getCorrelationId(request);
   try {
     await requireApiCan(request, "view_photos");
-    const { id } = await context.params;
-    if (!UUID_RE.test(id)) {
-      throw new AppError(400, "INVALID_SCAN_ID", "Invalid scan identifier.", false);
-    }
+    const id = requireIdParam((await context.params).id);
 
     const url = new URL(request.url);
     const kind = url.searchParams.get("kind") === "wall" ? "wall" : "selfie";

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
+import { requireOfficeParam } from "@/lib/http/ids";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { createPolicyDraft, listPolicyVersions } from "@/modules/offices";
 
@@ -36,7 +37,7 @@ export async function POST(
     const actor = await requireApiCan(request, "edit_setup");
     assertRateLimit(adminRateLimiter, `policy-create:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireOfficeParam((await context.params).id);
     const body = await parseJsonBody(request, createDraftSchema);
     const created = await createPolicyDraft({
       actorId: actor.userId,

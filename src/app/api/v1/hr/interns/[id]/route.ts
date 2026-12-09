@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiCan } from "@/lib/auth/session";
 import { AppError, errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { deleteIntern, getInternProfile, updateIntern } from "@/modules/accounts";
 
@@ -34,7 +35,7 @@ export async function GET(
   const correlationId = getCorrelationId(request);
   try {
     await requireApiCan(request, "view_hr");
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const profile = await getInternProfile(id);
     if (!profile) {
       throw new AppError(404, "INTERN_NOT_FOUND", "Intern not found.", false);
@@ -55,7 +56,7 @@ export async function PATCH(
     const actor = await requireApiCan(request, "edit_internships");
     assertRateLimit(adminRateLimiter, `update-intern:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const body = await parseJsonBody(request, patchSchema);
     const updated = await updateIntern({
       actorId: actor.userId,
@@ -86,7 +87,7 @@ export async function DELETE(
     const actor = await requireApiCan(request, "manage_accounts");
     assertRateLimit(adminRateLimiter, `delete-intern:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const body = await parseJsonBody(request, deleteSchema);
     const result = await deleteIntern({ actorId: actor.userId, targetUserId: id, confirmName: body.confirmName, correlationId });
     return jsonResponse(result, 200, { "X-Correlation-Id": correlationId });

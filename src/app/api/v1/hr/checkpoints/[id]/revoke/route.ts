@@ -1,6 +1,7 @@
 import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { revokeCheckpoint } from "@/modules/offices";
 
@@ -16,7 +17,7 @@ export async function POST(
     const actor = await requireApiCan(request, "edit_setup");
     assertRateLimit(adminRateLimiter, `checkpoint-revoke:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const result = await revokeCheckpoint({
       actorId: actor.userId,
       checkpointId: id,

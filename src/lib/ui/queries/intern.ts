@@ -5,6 +5,7 @@
  */
 
 import { isMockModeEnabled, requirePageIntern } from "@/lib/auth/session";
+import { isUuid } from "@/lib/http/ids";
 import type { RecordedDay } from "@/lib/ui/correction-form";
 import {
   ANA,
@@ -153,7 +154,8 @@ export async function getCorrectionDetail(id: string): Promise<CorrectionDetailV
     return CORRECTIONS.find((c) => c.id === id) ?? null;
   }
   const actor = (await requirePageIntern(`/corrections/${id}`))!;
-  return getCorrectionDetailForIntern(actor, id);
+  // A malformed id names no record (sample data uses short ids, so only here).
+  return isUuid(id) ? getCorrectionDetailForIntern(actor, id) : null;
 }
 
 export async function getNewCorrection(dateIso?: string, replaceRequestId?: string): Promise<NewCorrectionVM> {

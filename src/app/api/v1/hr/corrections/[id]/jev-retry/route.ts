@@ -2,6 +2,7 @@ import { requireApiCan } from "@/lib/auth/session";
 import { processReviewJobSoon } from "@/lib/http/background";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { assertRateLimit, reviewRateLimiter } from "@/lib/http/rate-limit";
 import { retryReviewJob } from "@/modules/corrections";
 
@@ -17,7 +18,7 @@ export async function POST(
     const actor = await requireApiCan(request, "review_corrections");
     assertRateLimit(reviewRateLimiter, `jev-retry:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const result = await retryReviewJob({
       actorId: actor.userId,
       correctionRequestId: id,

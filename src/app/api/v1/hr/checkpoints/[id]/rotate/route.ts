@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { rotateCheckpointCredential } from "@/modules/offices";
 
@@ -25,7 +26,7 @@ export async function POST(
     const actor = await requireApiCan(request, "edit_setup");
     assertRateLimit(adminRateLimiter, `qr-rotate:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const body = await parseJsonBody(request, bodySchema);
     const result = await rotateCheckpointCredential({
       actorId: actor.userId,
