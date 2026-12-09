@@ -1,6 +1,7 @@
 import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { askForCorrection } from "@/modules/attendance";
 
@@ -16,7 +17,7 @@ export async function POST(
     const actor = await requireApiCan(request, "review_corrections");
     assertRateLimit(adminRateLimiter, `ask-corr:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const result = await askForCorrection({
       actorId: actor.userId,
       sessionId: id,

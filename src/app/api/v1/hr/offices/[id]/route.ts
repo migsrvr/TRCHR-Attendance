@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
+import { requireOfficeParam } from "@/lib/http/ids";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS } from "@/lib/ui/office-limits";
 import { MAX_OFFICE_NETWORKS, updateOfficeSettings } from "@/modules/offices";
@@ -32,7 +33,7 @@ export async function PATCH(
     const actor = await requireApiCan(request, "edit_setup");
     assertRateLimit(adminRateLimiter, `office-update:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireOfficeParam((await context.params).id);
     const body = await parseJsonBody(request, bodySchema);
     const result = await updateOfficeSettings({
       actorId: actor.userId,

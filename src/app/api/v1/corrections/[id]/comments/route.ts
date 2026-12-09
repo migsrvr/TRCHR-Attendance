@@ -4,6 +4,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { processReviewJobSoon } from "@/lib/http/background";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { assertRateLimit, correctionRateLimiter } from "@/lib/http/rate-limit";
 import { addCorrectionComment } from "@/modules/corrections";
 
@@ -25,7 +26,7 @@ export async function POST(
     const actor = await requireApiUser(request);
     assertRateLimit(correctionRateLimiter, `corr-comment:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const body = await parseJsonBody(request, bodySchema);
     const posted = await addCorrectionComment({
       actor,

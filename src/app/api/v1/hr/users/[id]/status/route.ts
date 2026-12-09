@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { setHrUserStatus } from "@/modules/accounts";
 
@@ -24,7 +25,7 @@ export async function POST(
     const actor = await requireApiCan(request, "manage_accounts");
     assertRateLimit(adminRateLimiter, `hr-user-status:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const body = await parseJsonBody(request, statusSchema);
     const result = await setHrUserStatus({
       actorId: actor.userId,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiCan } from "@/lib/auth/session";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
+import { requireIdParam } from "@/lib/http/ids";
 import { assertRateLimit, reviewRateLimiter } from "@/lib/http/rate-limit";
 import { decideCorrection } from "@/modules/corrections";
 
@@ -29,7 +30,7 @@ export async function POST(
     const actor = await requireApiCan(request, "review_corrections");
     assertRateLimit(reviewRateLimiter, `hr-review:${actor.userId}`);
 
-    const { id } = await context.params;
+    const id = requireIdParam((await context.params).id);
     const body = await parseJsonBody(request, bodySchema);
     const decided = await decideCorrection({
       correctionRequestId: id,

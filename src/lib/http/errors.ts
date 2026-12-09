@@ -55,11 +55,14 @@ export function errorResponse(error: unknown, correlationId: string): NextRespon
         ...(error.details ? { details: error.details } : {}),
       },
     };
+    const retryAfter = error.status === 429 ? error.details?.retryAfterSeconds : undefined;
     return NextResponse.json(body, {
       status: error.status,
       headers: {
         "Cache-Control": "private, no-store",
         "X-Correlation-Id": correlationId,
+        // Same wait as the body, in whole seconds, for clients and proxies that read the header.
+        ...(typeof retryAfter === "number" ? { "Retry-After": String(Math.max(1, Math.ceil(retryAfter))) } : {}),
       },
     });
   }

@@ -26,15 +26,11 @@ Last updated: 2026-12-09.
 
 ## Fixed
 
-### `fix/client-requests`: errors blamed the connection, and slow requests never ended
-- Six client API modules (accounts, setup, corrections, reviews, HR team, attendance) each had a copy of `send()`. Any error code they did not know (500, 429, 400, 404, 413...) showed "Check your connection", though the server had replied. Sign-in showed "Couldn't reach the server" for a 500. Nothing had a time limit, so a stalled request on a weak phone connection spun forever.
-- They now share `src/lib/http/client-fetch.ts` (`sendJson`, `requestJson`):
-  - Requests stop after 15 s ("This is taking too long...").
-  - Only a request that got no reply says "Couldn't reach the server".
-  - Other replies say "Something went wrong on our side. Reference xxxxxxxx." (the first 8 characters of the correlation id), adding "Try again in a moment." when the error is retryable.
-  - A 429 says how many seconds to wait (`Retry-After`, else `details.retryAfterSeconds`).
-- Each module's own messages still come first. Sign-in and set password have new `"server"` and `"timeout"` reasons; their wording is in `signInFailureMessage` and `setPasswordFailureMessage` in `src/lib/auth/client-api.ts`. Scanning keeps its own timeout and receipt check.
-- Tests: `tests/unit/client-fetch.test.ts`, `tests/unit/attendance-api.test.ts`, and HTTP cases in the other `*-api` tests.
+### `fix/server-edges`: bad ids, outages and error screens
+- A malformed id in a path (`/api/v1/hr/interns/foo`, `/hr/interns/foo`) made Prisma throw on the UUID column: the API answered 500 `INTERNAL_ERROR` (retryable) and pages showed the error screen. `src/lib/http/ids.ts` now checks path ids (`requireIdParam`, `requireOfficeParam` for `default`, `requireVersionParam` for policy versions, which must fit the integer column) after the sign-in check, so the API answers 404 `NOT_FOUND` and a signed-out caller still gets 401. Bad policy versions and scan photo ids answer 404 (were 400). Pages check in the database branch of their queries (`src/lib/ui/queries`), because sample-data ids are not UUIDs, and then show "Page not found". `tests/unit/route-ids.test.ts` fails for a new `[id]` route without the check.
+- Any error from the Better Auth session lookup counted as "signed out", so a database outage sent everyone to sign-in. Only no session (null) or a Better Auth 401 means signed out now; other errors reach the error page, and API routes answer 500 `INTERNAL_ERROR` (retryable). The intern page guard also sent database errors to sign-in; it now does that only for an account with no internship.
+- 429 answers now send `Retry-After` (whole seconds, same wait as `details.retryAfterSeconds`), set in `errorResponse`.
+- New `global-error.tsx` (when the root layout fails) and error screens inside the HR and intern layouts with a link back to Overview or Home. The HR sidebar is drawn by each page, so it is not on the error screen. All error screens show "Reference" plus the first 8 characters of `error.digest` (matches the server log) and Try again (`retry`, which reloads the page data in Next.js 16).
 
 ### `perf/photo-reads`: screens read scan photos they did not show
 - Selfies and poster photos are stored as base64 inside `attendance_scan.location_evidence` (up to about 100 kB each). The session drawer, the correction review, the scan save (previous scan's location, and every saved scan row sent back by the insert) and Mark checked read the whole column, photos included, though they use only a few small fields. Opening a drawer or a review with a few photo scans moved several hundred kB from the database each time.
@@ -164,4 +160,6 @@ Last updated: 2026-12-09.
 - **Clamp date ranges to the internship.** Days before the start or after the end are not missed workdays.
 - **"Published" is not "in effect".** A policy can be published for a later date. Pick the policy with `policyInEffectWhere` / `pickPolicyInEffect`, never just the highest published version.
 - **Don't `include` or return whole `attendance_scan` rows.** `location_evidence` holds the base64 photos. Use `select` without it, read the JSON fields you need with raw SQL (`location_evidence->'distanceMeters'`), and add `select: { id: true }` to scan creates and updates.
+- **A malformed id is "not found", not a database error.** Check path ids with `src/lib/http/ids.ts` before they reach Prisma, after the sign-in check.
+- **Only a missing or invalid session means signed out.** Pass other errors on, or an outage looks like being signed out.
 - **Never write coordinates to the audit log.** `redactAuditValues` strips latitude and longitude keys; record that the pin moved instead.

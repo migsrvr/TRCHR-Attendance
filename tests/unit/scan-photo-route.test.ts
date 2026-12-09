@@ -17,11 +17,12 @@ import { prisma } from "@/lib/db";
 const VALID_ID = "11111111-1111-4111-8111-111111111111";
 
 describe("GET /api/v1/hr/scans/[id]/photo", () => {
-  it("rejects non-UUID scan ids with 400", async () => {
+  it("answers 404 to non-UUID scan ids", async () => {
     const res = await GET(new Request("http://localhost:3000/api/v1/hr/scans/not-a-uuid/photo"), {
       params: Promise.resolve({ id: "not-a-uuid" }),
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
   });
 
   it("streams decoded JPEG bytes with a short private cache", async () => {

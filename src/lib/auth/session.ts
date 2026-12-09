@@ -6,6 +6,7 @@
  */
 
 import type { InternshipStatus, UserRole, UserStatus } from "@prisma/client";
+import { isAPIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -57,13 +58,24 @@ export function getMockModeReason(): "explicit" | "no-database" | null {
   return null;
 }
 
+/**
+ * Better Auth answers null for no cookie, a bad signature, or an unknown or
+ * expired session, and a 401 when the session vanished while it was being
+ * refreshed: those mean signed out. Anything else (the database is down) is
+ * passed on, so the user sees an error page instead of the sign-in page.
+ */
+function signedOutOrThrow(error: unknown): null {
+  if (isAPIError(error) && error.statusCode === 401) return null;
+  throw error;
+}
+
 async function resolveActorFromHeaders(hdrs: Headers): Promise<AuthenticatedActor | null> {
   const session = await auth.api
     .getSession({
       headers: hdrs,
       query: { disableCookieCache: true },
     })
-    .catch(() => null);
+    .catch(signedOutOrThrow);
 
   if (!session?.user?.id || !session.session?.id) return null;
 
@@ -239,7 +251,9 @@ export async function requirePageIntern(currentPath = "/dashboard"): Promise<Act
   }
   try {
     return await loadReadableInternActor(actor);
-  } catch {
-    redirect("/sign-in");
+  } catch (error) {
+    // No internship for this account: sign in again. A database error shows the error page.
+    if (error instanceof AppError) redirect("/sign-in");
+    throw error;
   }
 }
