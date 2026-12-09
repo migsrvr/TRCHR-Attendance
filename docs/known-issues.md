@@ -26,12 +26,12 @@ Last updated: 2026-12-09.
 
 ## Fixed
 
-### `chore/ui-polish`: tap targets, wrapping, headers and prefetching from a live QA
-- Tap targets under 44 px on phones are now at least 44 px: the Sign out icon button (intern and HR headers), Cancel on the selfie step, "Send a new request" on a correction and "Back to sign in" on `/privacy`. The selfie card no longer touches the screen edges.
-- The session drawer kept "3" and "m" of a scan's distance on separate lines; the distance no longer wraps. DTR period choices stay on one line each; the group wraps instead.
-- `X-Powered-By: Next.js` is no longer sent (`poweredByHeader: false`).
-- Every HR page prefetched each row link (interns, attendance, reviews, audit, Needs you, profile lists) and tab, each a server render with database reads; Next.js 16 makes two requests per link (route tree, then data). Row, tab and page links in HR screens now use `prefetch={false}`; only the sidebar (and buttons) prefetch. Measured on a production build with 8 interns: `/hr/interns` 34 → 18 requests in the first 4 s, `/hr/audit` 28 → 18 (`/hr` stayed at 19: that data had no Needs you rows). Clicking a row still opens it.
-- Tests: `tests/components/ui-polish.test.tsx`, `tests/components/hr-prefetch.test.tsx`, `tests/unit/next-config.test.ts`.
+### `perf/photo-reads`: screens read scan photos they did not show
+- Selfies and poster photos are stored as base64 inside `attendance_scan.location_evidence` (up to about 100 kB each). The session drawer, the correction review, the scan save (previous scan's location, and every saved scan row sent back by the insert) and Mark checked read the whole column, photos included, though they use only a few small fields. Opening a drawer or a review with a few photo scans moved several hundred kB from the database each time.
+- They now read only the fields they show: `readScanEvidenceSummaries` in `src/modules/attendance/scan-evidence.ts` returns distance, accuracy, radius, selfie hash and whether each photo is there. Inserts and updates on scans return only the id.
+- The photo route reads only the photo asked for, and browsers keep it for 5 minutes (`private, max-age=300`) instead of an hour, so a photo removed by retention or an intern delete stops showing soon.
+- The intern profile and review pages load their data once per request (React `cache()`); the page title used to load it a second time.
+- Tests: `tests/integration/postgres-photo-reads.test.ts` logs every query and fails if the drawer, review, scan save or photo route reads the whole column, and checks the screens show the same values as before.
 
 ### `fix/hours-and-workdays`: hours, workdays and small fixes from a live QA
 - Overview Hours progress treated a missing end date as today: an intern with no end date showed "End date" today and a pace like "−486h", and was listed under Behind pace and Finishing soon. Such interns now have no end date and no pace, and are left out of both lists (`paceDeltaMinutes`, `behindPaceRows`, `finishingSoonRows` in `src/lib/ui/hours.ts`).
@@ -153,4 +153,5 @@ Last updated: 2026-12-09.
 - **A missing end date is not today.** Internships may have no end date; show nothing and skip pace, never fall back to today.
 - **Clamp date ranges to the internship.** Days before the start or after the end are not missed workdays.
 - **"Published" is not "in effect".** A policy can be published for a later date. Pick the policy with `policyInEffectWhere` / `pickPolicyInEffect`, never just the highest published version.
+- **Don't `include` or return whole `attendance_scan` rows.** `location_evidence` holds the base64 photos. Use `select` without it, read the JSON fields you need with raw SQL (`location_evidence->'distanceMeters'`), and add `select: { id: true }` to scan creates and updates.
 - **Never write coordinates to the audit log.** `redactAuditValues` strips latitude and longitude keys; record that the pin moved instead.

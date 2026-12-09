@@ -23,7 +23,7 @@ function decodeDataUrl(dataUrl: string): { readonly buffer: Buffer; readonly con
  * Lazy, HR-only binary photo endpoint for AttendanceScan verification frames.
  *
  * Keeps Server Component HTML payloads lightweight by serving compressed
- * selfie and wall-QR JPEG frames on demand with private immutable browser caching.
+ * selfie and wall-QR JPEG frames on demand with a short private browser cache.
  */
 export async function GET(
   request: Request,
@@ -40,20 +40,19 @@ export async function GET(
     const url = new URL(request.url);
     const kind = url.searchParams.get("kind") === "wall" ? "wall" : "selfie";
 
-    const scan = await prisma.attendanceScan.findUnique({
-      where: { id },
-      select: { locationEvidence: true },
-    });
+    // Only the photo asked for: the column also holds the other photo and the location.
+    const rows =
+      kind === "wall"
+        ? await prisma.$queryRaw<{ photo: string | null }[]>`
+            SELECT location_evidence->>'wallPosterDataUrl' AS photo FROM attendance_scan WHERE id = ${id}::uuid`
+        : await prisma.$queryRaw<{ photo: string | null }[]>`
+            SELECT location_evidence->>'selfieDataUrl' AS photo FROM attendance_scan WHERE id = ${id}::uuid`;
+    const scan = rows[0];
     if (!scan) {
       throw new AppError(404, "SCAN_NOT_FOUND", "Scan not found.", false);
     }
 
-    const ev = scan.locationEvidence as {
-      selfieDataUrl?: string;
-      wallPosterDataUrl?: string;
-    } | null;
-
-    const rawDataUrl = kind === "wall" ? ev?.wallPosterDataUrl : ev?.selfieDataUrl;
+    const rawDataUrl = scan.photo;
     if (!rawDataUrl) {
       throw new AppError(404, "PHOTO_NOT_FOUND", "Requested scan photo is not available.", false);
     }
@@ -68,7 +67,8 @@ export async function GET(
       headers: {
         "Content-Type": decoded.contentType,
         "Content-Length": String(decoded.buffer.byteLength),
-        "Cache-Control": "private, max-age=3600, immutable",
+        // Short: retention removes photos after a while, and a deleted intern's photos should not linger.
+        "Cache-Control": "private, max-age=300",
         "X-Content-Type-Options": "nosniff",
         "X-Correlation-Id": correlationId,
       },

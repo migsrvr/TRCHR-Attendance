@@ -26,6 +26,7 @@ import { hrReasonLabel, type CorrectionReason, type RecordedDay } from "@/lib/ui
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { scanRefusalLabel, scanWarningLabels } from "@/lib/ui/scan-flags";
+import { readScanEvidenceSummaries, scanPhotoUrl } from "@/modules/attendance/scan-evidence";
 import type {
   CorrectionDetailVM,
   CorrectionMessageVM,
@@ -1233,42 +1234,44 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
   const dayEndUtc = new Date(`${dateIso}T23:59:59Z`);
   dayEndUtc.setUTCHours(dayEndUtc.getUTCHours() + 14);
 
-  const dayScans = await prisma.attendanceScan.findMany({
-    where: {
-      internshipId: req.internshipId,
-      receivedAtUtc: { gte: dayStartUtc, lte: dayEndUtc },
-    },
-    include: { checkpoint: true },
-    orderBy: { receivedAtUtc: "asc" },
-  });
+  // Not location_evidence: it holds the photos. The fields shown are read below.
+  const dayScans = (
+    await prisma.attendanceScan.findMany({
+      where: {
+        internshipId: req.internshipId,
+        receivedAtUtc: { gte: dayStartUtc, lte: dayEndUtc },
+      },
+      select: {
+        id: true,
+        receivedAtUtc: true,
+        validationStatus: true,
+        validationFlags: true,
+        actionSnapshot: true,
+        checkpoint: { select: { name: true } },
+      },
+      orderBy: { receivedAtUtc: "asc" },
+    })
+  ).filter((scan) => officeDateIso(scan.receivedAtUtc, timeZone) === dateIso);
+  const scanEvidence = await readScanEvidenceSummaries(dayScans.map((scan) => scan.id));
 
-  const evidence: ReviewEvidenceVM[] = dayScans
-    .filter((scan) => officeDateIso(scan.receivedAtUtc, timeZone) === dateIso)
-    .map((scan) => {
-      const ev = scan.locationEvidence as {
-        distanceMeters?: number;
-        geofenceRadiusMeters?: number;
-        accuracyMeters?: number;
-        selfieDataUrl?: string;
-        selfieSha256?: string;
-        wallPosterDataUrl?: string;
-      } | null;
-      const securityWarnings = scanWarningLabels(scan.validationFlags);
-      return {
-        action: scan.actionSnapshot === "TIME_IN" ? "Time in" : "Time out",
-        time: formatClock(scan.receivedAtUtc, timeZone, { seconds: true }),
-        qrLabel: `${scan.checkpoint.name} · ${scan.actionSnapshot === "TIME_IN" ? "IN" : "OUT"}`,
-        distanceM: Math.round(ev?.distanceMeters ?? 0),
-        radiusM: Math.round(ev?.geofenceRadiusMeters ?? req.internship.office.geofenceRadiusMeters),
-        accuracyM: Math.round(ev?.accuracyMeters ?? 0),
-        accepted: scan.validationStatus === "ACCEPTED",
-        refusalReason: scanRefusalLabel(scan.validationStatus, scan.validationFlags),
-        photoDataUrl: ev?.selfieDataUrl ? `/api/v1/hr/scans/${scan.id}/photo?kind=selfie` : undefined,
-        wallPosterDataUrl: ev?.wallPosterDataUrl ? `/api/v1/hr/scans/${scan.id}/photo?kind=wall` : undefined,
-        photoSha256: ev?.selfieSha256,
-        securityWarnings: securityWarnings.length > 0 ? securityWarnings : undefined,
-      };
-    });
+  const evidence: ReviewEvidenceVM[] = dayScans.map((scan) => {
+    const ev = scanEvidence.get(scan.id);
+    const securityWarnings = scanWarningLabels(scan.validationFlags);
+    return {
+      action: scan.actionSnapshot === "TIME_IN" ? "Time in" : "Time out",
+      time: formatClock(scan.receivedAtUtc, timeZone, { seconds: true }),
+      qrLabel: `${scan.checkpoint.name} · ${scan.actionSnapshot === "TIME_IN" ? "IN" : "OUT"}`,
+      distanceM: Math.round(ev?.distanceMeters ?? 0),
+      radiusM: Math.round(ev?.geofenceRadiusMeters ?? req.internship.office.geofenceRadiusMeters),
+      accuracyM: Math.round(ev?.accuracyMeters ?? 0),
+      accepted: scan.validationStatus === "ACCEPTED",
+      refusalReason: scanRefusalLabel(scan.validationStatus, scan.validationFlags),
+      photoDataUrl: ev?.hasSelfie ? scanPhotoUrl(scan.id, "selfie") : undefined,
+      wallPosterDataUrl: ev?.hasWallPoster ? scanPhotoUrl(scan.id, "wall") : undefined,
+      photoSha256: ev?.selfieSha256,
+      securityWarnings: securityWarnings.length > 0 ? securityWarnings : undefined,
+    };
+  });
 
   // Build Jev reading VM covering PENDING/RUNNING, SUCCEEDED, SUPERSEDED, FAILED/MANUAL_REVIEW
   const latestJev = req.assessments[0];

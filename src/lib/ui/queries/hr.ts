@@ -4,6 +4,8 @@
  * fixtures only when USE_MOCK_APIS=1 or inside unit tests.
  */
 
+import { cache } from "react";
+
 import { allowedFor, ROLE_LABEL } from "@/lib/auth/permissions";
 import { isMockModeEnabled, requirePageStaff } from "@/lib/auth/session";
 import { getCachedOfficeMetadata } from "@/lib/db/cache";
@@ -199,7 +201,7 @@ function hrCorrectionStatus(id: string, value: (typeof CORRECTIONS)[number]["sta
   return waiting ? waiting.status : { type: "correction", value };
 }
 
-export async function getInternProfile(id: string): Promise<InternProfileVM | null> {
+async function loadInternProfile(id: string): Promise<InternProfileVM | null> {
   if (!shouldUseFixtures()) {
     return liveGetInternProfile(id);
   }
@@ -268,6 +270,9 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
   };
 }
 
+/** Once per request: the page and its metadata both ask for it. */
+export const getInternProfile = cache(loadInternProfile);
+
 const REVIEW_TABS: ReviewTab[] = ["you", "intern", "decided", "all"];
 
 export async function getReviewQueue(filters: {
@@ -303,12 +308,15 @@ export async function getReviewQueue(filters: {
   };
 }
 
-export async function getReviewDetail(id: string): Promise<ReviewDetailVM | null> {
+async function loadReviewDetail(id: string): Promise<ReviewDetailVM | null> {
   if (!shouldUseFixtures()) {
     return liveGetCorrectionForReview(id);
   }
   return REVIEW_DETAILS[id] ?? null;
 }
+
+/** Once per request: the page and its metadata both ask for it. */
+export const getReviewDetail = cache(loadReviewDetail);
 
 const ATTENDANCE_FILTERS: AttendanceStatusFilter[] = ["all", "open", "complete", "review", "rejected"];
 

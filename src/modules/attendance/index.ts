@@ -64,6 +64,7 @@ import {
   type ScanPhotoEvidence,
 } from "@/modules/attendance/security";
 import { listFlaggedScanItems } from "@/modules/attendance/scan-checks";
+import { readScanEvidenceSummaries, scanPhotoUrl } from "@/modules/attendance/scan-evidence";
 import { recordAuditEvent } from "@/modules/audit";
 
 export interface CreateScanIntentInput {
@@ -507,6 +508,8 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
               receiptId: receipt.id,
               actionSnapshot: intent.actionSnapshot,
             },
+            // The row holds the photos: return only the id.
+            select: { id: true },
           });
           return finalize(
             422,
@@ -517,16 +520,15 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
         }
 
         // 2. GPS temporal & anti-spoofing integrity check
-        const previousScan = await tx.attendanceScan.findFirst({
-          where: { internshipId: internship.id },
-          orderBy: { receivedAtUtc: "desc" },
-          select: { locationEvidence: true },
-        });
-        const prevEv = previousScan?.locationEvidence as {
-          latitude?: number;
-          longitude?: number;
-          accuracyMeters?: number;
-        } | null;
+        // Only the location: location_evidence also holds the scan photos.
+        const [prevEv] = await tx.$queryRaw<{ latitude: unknown; longitude: unknown; accuracyMeters: unknown }[]>`
+          SELECT location_evidence->'latitude' AS latitude,
+                 location_evidence->'longitude' AS longitude,
+                 location_evidence->'accuracyMeters' AS "accuracyMeters"
+          FROM attendance_scan
+          WHERE internship_id = ${internship.id}::uuid
+          ORDER BY received_at_utc DESC
+          LIMIT 1`;
         const gpsIntegrity = evaluateGpsIntegrity({
           latitude: input.location.latitude,
           longitude: input.location.longitude,
@@ -558,6 +560,7 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
               receiptId: receipt.id,
               actionSnapshot: intent.actionSnapshot,
             },
+            select: { id: true },
           });
           return finalize(
             422,
@@ -585,6 +588,7 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
               receiptId: receipt.id,
               actionSnapshot: intent.actionSnapshot,
             },
+            select: { id: true },
           });
           return finalize(
             422,
@@ -621,6 +625,7 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
               receiptId: receipt.id,
               actionSnapshot: intent.actionSnapshot,
             },
+            select: { id: true },
           });
           return finalize(
             422,
@@ -837,6 +842,7 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
             receiptId: receipt.id,
             actionSnapshot: intent.actionSnapshot,
           },
+          select: { id: true },
         });
 
         const updatedInternship = await tx.internship.update({
@@ -1608,9 +1614,17 @@ export async function listSessionsByDay(filters: {
   if (selectedTarget) {
     const targetSessionIds = selectedTarget.daySessions.map((s) => s.id);
     const [detailScans, detailRevisions] = await Promise.all([
+      // Not location_evidence: it holds the photos. The fields shown are read below.
       prisma.attendanceScan.findMany({
         where: { sessionId: { in: targetSessionIds } },
-        include: { checkpoint: { select: { name: true } } },
+        select: {
+          id: true,
+          receivedAtUtc: true,
+          validationStatus: true,
+          validationFlags: true,
+          actionSnapshot: true,
+          checkpoint: { select: { name: true } },
+        },
         orderBy: { receivedAtUtc: "asc" },
       }),
       prisma.attendanceRevision.findMany({
@@ -1632,23 +1646,19 @@ export async function listSessionsByDay(filters: {
           .filter((v): v is string => typeof v === "string"),
       ),
     ];
-    const checkers = new Map(
-      (checkerIds.length > 0
-        ? await prisma.user.findMany({ where: { id: { in: checkerIds } }, select: { id: true, name: true } })
-        : []
-      ).map((u) => [u.id, u.name]),
-    );
+    const [checkerRows, evidence] = await Promise.all([
+      checkerIds.length > 0
+        ? prisma.user.findMany({ where: { id: { in: checkerIds } }, select: { id: true, name: true } })
+        : [],
+      readScanEvidenceSummaries(detailScans.map((s) => s.id)),
+    ]);
+    const checkers = new Map(checkerRows.map((u) => [u.id, u.name]));
 
     const scansVm: SessionScanVM[] = detailScans.map((scan) => {
       const flags = (scan.validationFlags ?? {}) as { needsHrCheck?: unknown; hrCheckedById?: unknown; hrCheckedAtUtc?: unknown };
       const checkedAt = typeof flags.hrCheckedAtUtc === "string" ? new Date(flags.hrCheckedAtUtc) : null;
       const checkedBy = typeof flags.hrCheckedById === "string" ? (checkers.get(flags.hrCheckedById) ?? "HR") : null;
-      const ev = scan.locationEvidence as {
-        distanceMeters?: number;
-        selfieDataUrl?: string;
-        selfieSha256?: string;
-        wallPosterDataUrl?: string;
-      } | null;
+      const ev = evidence.get(scan.id);
       const securityWarnings = scanWarningLabels(scan.validationFlags);
       const scanDateIso = officeDateIso(scan.receivedAtUtc, timeZone);
       return {
@@ -1660,8 +1670,8 @@ export async function listSessionsByDay(filters: {
         accepted: scan.validationStatus === "ACCEPTED",
         rejectReason: scan.validationStatus !== "ACCEPTED" ? scan.validationStatus : undefined,
         // Serve photos via lazy HR-authenticated binary endpoint instead of inlining Base64 in RSC HTML.
-        photoDataUrl: ev?.selfieDataUrl ? `/api/v1/hr/scans/${scan.id}/photo?kind=selfie` : undefined,
-        wallPosterDataUrl: ev?.wallPosterDataUrl ? `/api/v1/hr/scans/${scan.id}/photo?kind=wall` : undefined,
+        photoDataUrl: ev?.hasSelfie ? scanPhotoUrl(scan.id, "selfie") : undefined,
+        wallPosterDataUrl: ev?.hasWallPoster ? scanPhotoUrl(scan.id, "wall") : undefined,
         photoSha256: ev?.selfieSha256,
         securityWarnings: securityWarnings.length > 0 ? securityWarnings : undefined,
         id: scan.id,
