@@ -8,7 +8,6 @@ const prisma = {
   office: { findFirst: vi.fn() },
   department: { findMany: vi.fn() },
   internship: { findMany: vi.fn() },
-  attendancePolicyVersion: { findFirst: vi.fn() },
   auditEvent: { count: vi.fn(), findMany: vi.fn(), create: vi.fn() },
 };
 
@@ -27,10 +26,10 @@ beforeEach(() => {
     timezone: "Asia/Manila",
     geofenceRadiusMeters: 100,
     maxAccuracyMeters: 50,
-    policyVersions: [],
+    // Workdays come with the cached office data: Monday to Saturday here.
+    policyVersions: [{ version: 1, scheduleRules: { workdays: [1, 2, 3, 4, 5, 6] }, breakRules: [], creditRules: {} }],
   });
   prisma.department.findMany.mockResolvedValue([{ id: "d", name: "Sales", active: true }]);
-  prisma.attendancePolicyVersion.findFirst.mockResolvedValue({ scheduleRules: { workdays: [1, 2, 3, 4, 5, 6] } });
 });
 
 afterEach(() => vi.useRealTimers());

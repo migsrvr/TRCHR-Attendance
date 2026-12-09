@@ -14,12 +14,14 @@
  */
 
 import type { CorrectionReasonCategory, HrDecision, Prisma } from "@prisma/client";
+import { cache } from "react";
 
 import { calculateDailyCredit, officeLocalToUtc } from "@/domain/calculation/engine";
 import { parseStoredPolicy } from "@/domain/policy/schemas";
 import { can } from "@/lib/auth/permissions";
 import type { ActiveInternActor, AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { invalidateHoursCache } from "@/lib/db/hours-cache";
 import { AppError } from "@/lib/http/errors";
 import { canonicalPayloadHash, getDbErrorCode, withTransientDbRetry } from "@/lib/http/guard";
 import { hrReasonLabel, type CorrectionReason, type RecordedDay } from "@/lib/ui/correction-form";
@@ -506,7 +508,7 @@ export async function decideCorrection(input: DecideCorrectionInput): Promise<De
   }
 
   try {
-    return await withTransientDbRetry(() =>
+    const decided = await withTransientDbRetry(() =>
       prisma.$transaction(async (tx) => {
         const initialReq = await tx.correctionRequest.findUnique({
           where: { id: input.correctionRequestId },
@@ -738,6 +740,9 @@ export async function decideCorrection(input: DecideCorrectionInput): Promise<De
         };
       }),
     );
+    // An approval changes credited hours; clearing on every decision keeps it simple.
+    invalidateHoursCache();
+    return decided;
   } catch (error) {
     if (getDbErrorCode(error) === "P2002") {
       const winner = await prisma.hrReview.findUnique({
@@ -837,14 +842,19 @@ export async function retryReviewJob(input: {
   return { queued: true };
 }
 
-export async function countWaitingOnHr(): Promise<number> {
+/**
+ * Pending corrections, held sessions and flagged scans: the Reviews badge and
+ * the Overview's "waiting on HR". Shared within one page render (React `cache`),
+ * so the page frame and the Overview count once.
+ */
+export const countWaitingOnHr = cache(async (): Promise<number> => {
   const [pendingCorrections, heldSessions, flaggedScans] = await Promise.all([
     prisma.correctionRequest.count({ where: { status: "PENDING" } }),
     prisma.attendanceSession.count({ where: { status: "REVIEW" } }),
     countFlaggedScans(),
   ]);
   return pendingCorrections + heldSessions + flaggedScans;
-}
+});
 
 export async function listMyCorrections(actor: ActiveInternActor): Promise<InternCorrectionsVM> {
   const timeZone = actor.internship.timeZone;

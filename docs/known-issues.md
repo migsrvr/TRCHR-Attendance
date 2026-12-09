@@ -26,6 +26,14 @@ Last updated: 2026-12-09.
 
 ## Fixed
 
+### `perf/hr-overview`: fewer database queries for the HR Overview
+- The Overview sent 24 queries, and the page frame 3 more for the Reviews badge (measured in `tests/integration/postgres-hr-overview.test.ts`). It now sends 16, and the badge shares them. The test fails above 17.
+- The frame and the Overview now load together after the sign-in check, and share the "waiting on HR" counts within one render (`countWaitingOnHr` uses React `cache`).
+- Needs you reads only the 6 oldest of each kind (corrections, held sessions, flagged scans) instead of every waiting item; the total comes from the counts. Held sessions keep the old order (age in whole days, then date).
+- The Overview lists (active interns, today's sessions, Needs you) are one query each with joins instead of one per relation.
+- Workdays now come with the cached office data (`workdays` in `src/lib/db/cache.ts`), so Home, History, the intern profile, DTR and the Overview no longer wait for a separate policy query. When a new policy starts at midnight, screens can show the old workdays for up to 60 s (the same as the timeline hours already did).
+- Hours on the Overview no longer load every finished session on each visit: `src/lib/db/hours-cache.ts` caches credited minutes per internship for 60 s, cleared on a saved scan, a correction decision and a policy publish. The credit rules need the policy engine, so this is not a plain SQL sum.
+
 ### `fix/server-edges`: bad ids, outages and error screens
 - A malformed id in a path (`/api/v1/hr/interns/foo`, `/hr/interns/foo`) made Prisma throw on the UUID column: the API answered 500 `INTERNAL_ERROR` (retryable) and pages showed the error screen. `src/lib/http/ids.ts` now checks path ids (`requireIdParam`, `requireOfficeParam` for `default`, `requireVersionParam` for policy versions, which must fit the integer column) after the sign-in check, so the API answers 404 `NOT_FOUND` and a signed-out caller still gets 401. Bad policy versions and scan photo ids answer 404 (were 400). Pages check in the database branch of their queries (`src/lib/ui/queries`), because sample-data ids are not UUIDs, and then show "Page not found". `tests/unit/route-ids.test.ts` fails for a new `[id]` route without the check.
 - Any error from the Better Auth session lookup counted as "signed out", so a database outage sent everyone to sign-in. Only no session (null) or a Better Auth 401 means signed out now; other errors reach the error page, and API routes answer 500 `INTERNAL_ERROR` (retryable). The intern page guard also sent database errors to sign-in; it now does that only for an account with no internship.
@@ -163,3 +171,5 @@ Last updated: 2026-12-09.
 - **A malformed id is "not found", not a database error.** Check path ids with `src/lib/http/ids.ts` before they reach Prisma, after the sign-in check.
 - **Only a missing or invalid session means signed out.** Pass other errors on, or an outage looks like being signed out.
 - **Never write coordinates to the audit log.** `redactAuditValues` strips latitude and longitude keys; record that the pin moved instead.
+- **Neon is slow per query, not per row.** Each Prisma `include` level is a separate query; on hot pages, join in one query and read only what is shown. Keep a query-count test (`tests/integration/postgres-hr-overview.test.ts`) next to such a change.
+- **A cached value needs every write that changes it to clear its tag.** Credited hours change on a saved scan and a correction decision; a new kind of write must call `invalidateHoursCache()`.

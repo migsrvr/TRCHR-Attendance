@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
+import { DEFAULT_WORKDAYS } from "@/lib/ui/dtr";
+
 /**
  * The one rule for "the policy in effect": the highest published version whose
  * start time has come. A policy published today for tomorrow is not in effect yet.
@@ -22,4 +24,10 @@ export function pickPolicyInEffect<T extends { status: string; version: number; 
     if (!best || row.version > best.version) best = row;
   }
   return best;
+}
+
+/** Weekdays (0 = Sunday) a policy's schedule lists, Monday to Friday if it lists none. */
+export function workdaysOfSchedule(scheduleRules: unknown): readonly number[] {
+  const workdays = (scheduleRules as { workdays?: unknown } | null | undefined)?.workdays;
+  return Array.isArray(workdays) && workdays.length > 0 ? (workdays as number[]) : DEFAULT_WORKDAYS;
 }

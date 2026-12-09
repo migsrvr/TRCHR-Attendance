@@ -9,7 +9,7 @@
  * - Owner-only receipt recovery and read models for intern & HR dashboards.
  */
 
-import type { Prisma } from "@prisma/client";
+import type { AttendanceSessionStatus, Prisma } from "@prisma/client";
 
 import type { ActiveInternActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -22,6 +22,7 @@ import { loadQrKeyringConfig } from "@/lib/qr/signer";
 import { QrVerificationError, verifyQrCredential } from "@/lib/qr/verifier";
 import type { TodaySummary } from "@/lib/scan/api";
 import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere } from "@/lib/db/policy-in-effect";
+import { getCreditedMinutesByInternship, invalidateHoursCache } from "@/lib/db/hours-cache";
 import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { pageLimit } from "@/lib/http/page-limit";
 import { hrProposalLabel } from "@/lib/ui/correction-form";
@@ -66,6 +67,7 @@ import {
 import { listFlaggedScanItems } from "@/modules/attendance/scan-checks";
 import { readScanEvidenceSummaries, scanPhotoUrl } from "@/modules/attendance/scan-evidence";
 import { recordAuditEvent } from "@/modules/audit";
+import { countWaitingOnHr } from "@/modules/corrections";
 
 export interface CreateScanIntentInput {
   readonly actorId: string;
@@ -325,7 +327,7 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
   }
 
   try {
-    return await withTransientDbRetry(() =>
+    const outcome = await withTransientDbRetry(() =>
       prisma.$transaction(async (tx): Promise<SubmitScanHttpOutcome> => {
         // Step 2: Reserve receipt before acquiring attendance locks (Tech Design §4)
         const receipt = await tx.scanReceipt.create({
@@ -882,6 +884,9 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
       // Photos make these writes heavier than Prisma's 5 s default allows for safely.
       }, { timeout: 15_000 }),
     );
+    // A saved scan can finish a session, which changes credited hours.
+    if (outcome.httpStatus === 201) invalidateHoursCache();
+    return outcome;
   } catch (error) {
     // Handle concurrent race on unique (actorId, requestKey) by replaying the committed receipt
     if (getDbErrorCode(error) === "P2002") {
@@ -1056,13 +1061,13 @@ export async function getScanContextData(actor: ActiveInternActor): Promise<Scan
 }
 
 export async function getInternHomeData(actor: ActiveInternActor): Promise<InternHomeVM> {
-  const workdayList = await getOfficeWorkdays(actor.internship.officeId);
   const timeZone = actor.internship.timeZone;
   const now = new Date();
   const todayIso = officeDateIso(now, timeZone);
   const nowClock = formatClock(now, timeZone);
 
-  const [sessions, openCorr, latestPolicy] = await Promise.all([
+  const [workdayList, sessions, openCorr, latestPolicy] = await Promise.all([
+    getOfficeWorkdays(actor.internship.officeId),
     prisma.attendanceSession.findMany({
       where: { internshipId: actor.internship.id },
       include: { policyVersion: true },
@@ -1144,7 +1149,6 @@ export async function getInternHistoryData(
   actor: ActiveInternActor,
   monthIso: string,
 ): Promise<InternHistoryVM> {
-  const workdayList = await getOfficeWorkdays(actor.internship.officeId);
   const timeZone = actor.internship.timeZone;
   const todayIso = officeDateIso(new Date(), timeZone);
   const [year, month] = monthIso.split("-").map(Number) as [number, number];
@@ -1152,7 +1156,8 @@ export async function getInternHistoryData(
   const fromIso = `${monthIso}-01`;
   const toIso = `${monthIso}-${String(lastDay).padStart(2, "0")}`;
 
-  const [sessions, corrections] = await Promise.all([
+  const [workdayList, sessions, corrections] = await Promise.all([
+    getOfficeWorkdays(actor.internship.officeId),
     prisma.attendanceSession.findMany({
       where: {
         internshipId: actor.internship.id,
@@ -1258,67 +1263,124 @@ export async function getInternHistoryData(
   };
 }
 
+/** Needs you lists this many items, oldest first. */
+const NEEDS_YOU_SHOWN = 6;
+
 export async function getHrTodayOverview(): Promise<HrOverviewVM> {
-  const workdayList = await getOfficeWorkdays();
+  // Cached office data (60 s): time zone and the policy's workdays, usually no query.
   const office = await getCachedOfficeMetadata();
   const timeZone = office?.timezone ?? "Asia/Manila";
+  const workdayList = office?.workdays ?? (await getOfficeWorkdays(office?.id));
   const now = new Date();
   const todayIso = officeDateIso(now, timeZone);
   const nowClock = formatClock(now, timeZone);
-  const todayDate = new Date(`${todayIso}T00:00:00Z`);
+  const nowIso = now.toISOString();
 
-  const [activeInternships, todaySessions, missingClockOuts, pendingCorrections, heldSessions, todayScans, flaggedScanItems] =
-    await Promise.all([
-      prisma.internship.findMany({
-        where: { status: "ACTIVE", intern: { status: "ACTIVE" } },
-        include: {
-          intern: { select: { id: true, name: true } },
-          department: { select: { name: true } },
-          sessions: { where: { status: "COMPLETE" }, include: { policyVersion: true } },
-        },
-      }),
-      prisma.attendanceSession.findMany({
-        where: { attendanceDate: todayDate },
-        include: {
-          internship: {
-            include: {
-              intern: { select: { id: true, name: true } },
-              department: { select: { name: true } },
-            },
-          },
-        },
-        orderBy: { updatedAt: "desc" },
-      }),
-      prisma.attendanceSession.count({
-        where: {
-          attendanceDate: { lt: todayDate },
-          effectiveTimeInUtc: { not: null },
-          effectiveTimeOutUtc: null,
-          status: { in: ["OPEN", "REVIEW"] },
-        },
-      }),
-      prisma.correctionRequest.findMany({
-        where: { status: "PENDING" },
-        include: {
-          internship: { include: { intern: { select: { name: true } } } },
-          assessments: { where: { runStatus: "SUCCEEDED" }, take: 1 },
-        },
-        orderBy: { submittedAtUtc: "asc" },
-      }),
-      prisma.attendanceSession.findMany({
-        where: { status: "REVIEW" },
-        include: {
-          internship: { include: { intern: { select: { name: true } } } },
-        },
-        orderBy: { attendanceDate: "asc" },
-      }),
-      prisma.attendanceScan.count({
-        where: {
-          receivedAtUtc: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
-        },
-      }),
-      listFlaggedScanItems(timeZone, now),
-    ]);
+  // Each list is one query with joins: Neon is slow per query, not per row.
+  const activeInternshipsQuery = prisma.$queryRaw<
+    {
+      id: string;
+      requiredMinutes: number;
+      startDate: Date;
+      endDate: Date | null;
+      internId: string;
+      internName: string;
+      departmentName: string;
+    }[]
+  >`
+    SELECT i.id, i.required_minutes AS "requiredMinutes", i.start_date AS "startDate", i.end_date AS "endDate",
+           u.id AS "internId", u.name AS "internName", d.name AS "departmentName"
+    FROM internship i
+    JOIN "user" u ON u.id = i.intern_user_id
+    JOIN department d ON d.id = i.department_id
+    WHERE i.status = 'ACTIVE' AND u.status = 'ACTIVE'`;
+
+  const [
+    activeInternships,
+    creditedMinutes,
+    todaySessions,
+    missingClockOuts,
+    waitingOnHr,
+    pendingCorrections,
+    heldSessions,
+    todayScans,
+    flaggedScanItems,
+  ] = await Promise.all([
+    activeInternshipsQuery,
+    // Cached totals, keyed by the internships asked for.
+    activeInternshipsQuery.then((rows) => getCreditedMinutesByInternship(rows.map((row) => row.id))),
+    prisma.$queryRaw<
+      {
+        status: AttendanceSessionStatus;
+        effectiveTimeInUtc: Date | null;
+        effectiveTimeOutUtc: Date | null;
+        timezoneSnapshot: string;
+        internId: string;
+        internName: string;
+        departmentName: string;
+      }[]
+    >`
+      SELECT s.status::text AS status, s.effective_time_in_utc AS "effectiveTimeInUtc",
+             s.effective_time_out_utc AS "effectiveTimeOutUtc", s.timezone_snapshot AS "timezoneSnapshot",
+             u.id AS "internId", u.name AS "internName", d.name AS "departmentName"
+      FROM attendance_session s
+      JOIN internship i ON i.id = s.internship_id
+      JOIN "user" u ON u.id = i.intern_user_id
+      JOIN department d ON d.id = i.department_id
+      WHERE s.attendance_date = ${todayIso}::date
+      ORDER BY s.updated_at DESC`,
+    prisma.attendanceSession.count({
+      where: {
+        attendanceDate: { lt: new Date(`${todayIso}T00:00:00Z`) },
+        effectiveTimeInUtc: { not: null },
+        effectiveTimeOutUtc: null,
+        status: { in: ["OPEN", "REVIEW"] },
+      },
+    }),
+    // The same count as the Reviews badge; the page frame shares it within one render.
+    countWaitingOnHr(),
+    // Only the oldest few of each kind can make the list.
+    prisma.$queryRaw<
+      {
+        id: string;
+        sessionId: string | null;
+        attendanceDate: Date;
+        proposedTimeInUtc: Date | null;
+        proposedTimeOutUtc: Date | null;
+        submittedAtUtc: Date;
+        internName: string;
+        jevRead: boolean;
+      }[]
+    >`
+      SELECT c.id, c.session_id AS "sessionId", c.attendance_date AS "attendanceDate",
+             c.proposed_time_in_utc AS "proposedTimeInUtc", c.proposed_time_out_utc AS "proposedTimeOutUtc",
+             c.submitted_at_utc AS "submittedAtUtc", u.name AS "internName",
+             EXISTS (
+               SELECT 1 FROM jev_assessment a WHERE a.correction_request_id = c.id AND a.run_status = 'SUCCEEDED'
+             ) AS "jevRead"
+      FROM correction_request c
+      JOIN internship i ON i.id = c.internship_id
+      JOIN "user" u ON u.id = i.intern_user_id
+      WHERE c.status = 'PENDING'
+      ORDER BY c.submitted_at_utc ASC, c.id ASC
+      LIMIT ${NEEDS_YOU_SHOWN}`,
+    // Oldest by the age shown (whole days since last change), then by date, as the full list was ordered.
+    prisma.$queryRaw<{ id: string; attendanceDate: Date; updatedAt: Date; internName: string }[]>`
+      SELECT s.id, s.attendance_date AS "attendanceDate", s.updated_at AS "updatedAt", u.name AS "internName"
+      FROM attendance_session s
+      JOIN internship i ON i.id = s.internship_id
+      JOIN "user" u ON u.id = i.intern_user_id
+      WHERE s.status = 'REVIEW'
+      ORDER BY GREATEST(0, FLOOR(EXTRACT(EPOCH FROM ((${nowIso}::timestamptz AT TIME ZONE 'UTC') - s.updated_at)) / 86400)) DESC,
+               s.attendance_date ASC, s.id ASC
+      LIMIT ${NEEDS_YOU_SHOWN}`,
+    prisma.attendanceScan.count({
+      where: {
+        receivedAtUtc: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+      },
+    }),
+    listFlaggedScanItems(timeZone, now, NEEDS_YOU_SHOWN),
+  ]);
 
   const needsYou: NeedsYouItemVM[] = [
     ...pendingCorrections.map((c): NeedsYouItemVM => {
@@ -1328,14 +1390,14 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
       return {
         id: c.id,
         href: `/hr/reviews/${c.id}`,
-        internName: c.internship.intern.name,
+        internName: c.internName,
         subject: c.sessionId ? "correction" : "missing-day",
         dateIso,
         detail: hrProposalLabel({
           timeIn: c.proposedTimeInUtc ? formatClock(c.proposedTimeInUtc, timeZone) : undefined,
           timeOut: c.proposedTimeOutUtc ? formatClock(c.proposedTimeOutUtc, timeZone) : undefined,
         }),
-        jevRead: c.assessments.length > 0,
+        jevRead: c.jevRead,
         status: { type: "correction", value: "PENDING", ageWorkdays },
         ageDays,
       };
@@ -1346,7 +1408,7 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
       return {
         id: s.id,
         href: `/hr/attendance?session=${encodeURIComponent(s.id)}#session-detail`,
-        internName: s.internship.intern.name,
+        internName: s.internName,
         subject: "session",
         dateIso,
         detail: "Held for review (overnight or incomplete)",
@@ -1359,9 +1421,9 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
   ].sort((a, b) => b.ageDays - a.ageDays);
 
   const officeToday: OfficeTodayItemVM[] = todaySessions.slice(0, 8).map((s) => ({
-    internId: s.internship.intern.id,
-    name: s.internship.intern.name,
-    department: s.internship.department.name,
+    internId: s.internId,
+    name: s.internName,
+    department: s.departmentName,
     status: { type: "session", value: s.status },
     time:
       s.status === "OPEN" && s.effectiveTimeInUtc
@@ -1374,29 +1436,19 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
   }));
 
   const hoursRows: HoursRowVM[] = activeInternships.map((internship) => {
-    const credits = aggregateDayCredits(
-      internship.sessions.map((s) => ({
-        attendanceDateIso: dateToIso(s.attendanceDate),
-        status: s.status,
-        effectiveTimeInUtc: s.effectiveTimeInUtc,
-        effectiveTimeOutUtc: s.effectiveTimeOutUtc,
-        timezoneSnapshot: s.timezoneSnapshot,
-        policyVersion: s.policyVersion,
-      })),
-      internship.requiredMinutes,
-    );
+    const credited = creditedMinutes[internship.id] ?? 0;
     // No end date: no end date shown and no pace (it used to fall back to today).
     const endIso = internship.endDate ? dateToIso(internship.endDate) : null;
 
     return {
-      internId: internship.intern.id,
-      name: internship.intern.name,
-      department: internship.department.name,
-      creditedMinutes: credits.totalCreditedMinutes,
+      internId: internship.internId,
+      name: internship.internName,
+      department: internship.departmentName,
+      creditedMinutes: credited,
       requiredMinutes: internship.requiredMinutes,
       endDateIso: endIso,
       paceDeltaMinutes: paceDeltaMinutes({
-        creditedMinutes: credits.totalCreditedMinutes,
+        creditedMinutes: credited,
         requiredMinutes: internship.requiredMinutes,
         startIso: dateToIso(internship.startDate),
         endIso,
@@ -1417,10 +1469,10 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
       activeInterns: activeInternships.length,
       completedToday,
       missingClockOut: missingClockOuts,
-      waitingOnHr: needsYou.length,
+      waitingOnHr,
       oldestWaitingDays: needsYou[0]?.ageDays ?? null,
     },
-    needsYou: needsYou.slice(0, 6),
+    needsYou: needsYou.slice(0, NEEDS_YOU_SHOWN),
     officeToday,
     scansToday: todayScans,
     behindPace: behindPaceRows(hoursRows),

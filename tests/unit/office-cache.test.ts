@@ -69,13 +69,35 @@ describe("policy in effect", () => {
     expect(where.effectiveFromUtc.lte.getTime()).toBeLessThanOrEqual(Date.now());
   });
 
-  it("uses the same rule for the office workdays", async () => {
+  it("uses the same rule for the workdays of another office", async () => {
+    prisma.office.findFirst.mockResolvedValue({ ...office, policyVersions: [] });
     prisma.attendancePolicyVersion.findFirst.mockResolvedValue(null);
-    await getOfficeWorkdays("o1");
+    await getOfficeWorkdays("o2");
     expect(prisma.attendancePolicyVersion.findFirst.mock.calls[0]?.[0]?.where).toMatchObject({
-      officeId: "o1",
+      officeId: "o2",
       status: "PUBLISHED",
       effectiveFromUtc: { lte: expect.any(Date) },
     });
+  });
+});
+
+describe("office workdays", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("come with the cached office data, with no query of their own", async () => {
+    const mondayToSaturday = { ...policy(480, 1020), scheduleRules: { workdays: [1, 2, 3, 4, 5, 6], windows: [] } };
+    prisma.office.findFirst.mockResolvedValue({ ...office, policyVersions: [mondayToSaturday] });
+    await expect(getCachedOfficeMetadata()).resolves.toMatchObject({ workdays: [1, 2, 3, 4, 5, 6] });
+    await expect(getOfficeWorkdays("o1")).resolves.toEqual([1, 2, 3, 4, 5, 6]);
+    await expect(getOfficeWorkdays()).resolves.toEqual([1, 2, 3, 4, 5, 6]);
+    expect(prisma.attendancePolicyVersion.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("are Monday to Friday when no policy is in effect", async () => {
+    prisma.office.findFirst.mockResolvedValue({ ...office, policyVersions: [] });
+    await expect(getOfficeWorkdays("o1")).resolves.toEqual([1, 2, 3, 4, 5]);
+    prisma.office.findFirst.mockResolvedValue(null);
+    await expect(getOfficeWorkdays()).resolves.toEqual([1, 2, 3, 4, 5]);
+    expect(prisma.attendancePolicyVersion.findFirst).not.toHaveBeenCalled();
   });
 });
