@@ -176,3 +176,5 @@ Last updated: 2026-12-09.
 - **Check that a setting works, not that it is set.** The readiness check said QR keys were fine while signing failed; it now uses the same reader as signing.
 - **Validation must not throw.** `validatePolicy` ran during render and threw on an empty time, taking the editor down with it.
 - **Never write coordinates to the audit log.** `redactAuditValues` strips latitude and longitude keys; record that the pin moved instead.
+- **Neon is slow per query, not per row.** Each Prisma `include` level is a separate query; on hot pages, join in one query and read only what is shown. Keep a query-count test (`tests/integration/postgres-hr-overview.test.ts`) next to such a change.
+- **A cached value needs every write that changes it to clear its tag.** Credited hours change on a saved scan and a correction decision; a new kind of write must call `invalidateHoursCache()`.

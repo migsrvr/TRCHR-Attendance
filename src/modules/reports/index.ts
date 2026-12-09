@@ -203,7 +203,8 @@ export async function buildDtrPage(
           : { ...parsed.scope, subject: { kind: "intern" as const, id: defaultInternId } };
 
       const range = parsed.error ? defaultPeriod(todayIso) : { from: scope.from, to: scope.to };
-      const workdayList = await getOfficeWorkdays(office?.id);
+      // From the cached office data read above: no query.
+      const workdayList = office?.workdays ?? (await getOfficeWorkdays(office?.id));
       const workdays = workdaysSoFar(range.from, range.to, todayIso, workdayList);
       const subtitleTail = `${policyLabel} · ${timeZone} · generated ${todayIso} ${nowClock}`;
 

@@ -14,6 +14,8 @@ const prisma = {
   hrReview: { findUnique: vi.fn() },
   attendanceSession: { findMany: vi.fn() },
   attendancePolicyVersion: { findFirst: vi.fn() },
+  // No office set up: workdays fall back to Monday to Friday.
+  office: { findFirst: vi.fn().mockResolvedValue(null) },
 };
 
 vi.mock("@/lib/db", () => ({ prisma }));

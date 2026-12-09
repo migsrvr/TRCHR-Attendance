@@ -1061,10 +1061,10 @@ export async function listInterns(filters: {
 }
 
 export async function getInternProfile(id: string): Promise<InternProfileVM | null> {
-  const workdayList = await getOfficeWorkdays();
   // Parallelize cached departments alongside the user profile query, and never pull
   // locationEvidence photo blobs for rejected scan counts.
-  const [cachedDepts, user] = await Promise.all([
+  const [workdayList, cachedDepts, user] = await Promise.all([
+    getOfficeWorkdays(),
     getCachedDepartments(),
     prisma.user.findFirst({
       where: {
