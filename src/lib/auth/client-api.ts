@@ -6,9 +6,15 @@
  *   live session cookie. The reply says where to go next; the client follows it.
  */
 
-export type SignInFailure = "invalid" | "disabled" | "rate-limited" | "network";
-/** "server": the server answered with an error; "network": no reply arrived at all. */
-export type SetPasswordFailure = "expired" | "weak" | "privacy" | "rate-limited" | "server" | "network";
+import { CLIENT_MESSAGES, requestJson } from "@/lib/http/client-fetch";
+import { MIN_PASSWORD_LENGTH } from "@/lib/ui/password";
+
+/**
+ * "server": the server answered with an error; "network": no reply arrived at all;
+ * "timeout": no reply within the request time limit.
+ */
+export type SignInFailure = "invalid" | "disabled" | "rate-limited" | "server" | "network" | "timeout";
+export type SetPasswordFailure = "expired" | "weak" | "privacy" | "rate-limited" | "server" | "network" | "timeout";
 
 export type SignInResult = { ok: true; redirectTo: string } | { ok: false; reason: SignInFailure };
 /** redirectTo: where the server sends the person next (sign-in when it could not sign them in). */
@@ -50,22 +56,44 @@ export function mapAuthError(status: number, body: unknown): AuthFailure {
   if (code && CODE_TO_REASON[code]) return CODE_TO_REASON[code];
   if (status === 429) return "rate-limited";
   if (status === 401) return "invalid";
-  return "network";
+  // A reply came back, so this is never the connection.
+  return "server";
 }
 
-async function post(path: string, body: unknown): Promise<{ status: number; json: unknown } | null> {
-  try {
-    const response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      body: JSON.stringify(body),
-    });
-    return { status: response.status, json: await response.json().catch(() => null) };
-  } catch {
-    return null;
-  }
+const SIGN_IN_MESSAGES: Record<SignInFailure, string> = {
+  invalid: "That email and password don't match. Check both and try again.",
+  disabled: "This account is turned off. Ask HR if you think that's a mistake.",
+  "rate-limited": "Too many tries. Wait a minute, then try again.",
+  server: "Something went wrong on our side. Try again in a moment.",
+  network: CLIENT_MESSAGES.network,
+  timeout: CLIENT_MESSAGES.timeout,
+};
+
+const SET_PASSWORD_MESSAGES: Record<SetPasswordFailure, string> = {
+  expired: "This link has expired or was already used. Ask HR to send a new one.",
+  weak: `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
+  privacy: "The privacy notice changed. Reload this page, then try again.",
+  "rate-limited": "Too many tries. Wait a minute, then try again.",
+  server: "Something went wrong on our side. Try again in a moment. If it keeps happening, tell HR.",
+  network: CLIENT_MESSAGES.network,
+  timeout: CLIENT_MESSAGES.timeout,
+};
+
+export function signInFailureMessage(reason: SignInFailure): string {
+  return SIGN_IN_MESSAGES[reason];
+}
+
+export function setPasswordFailureMessage(reason: SetPasswordFailure): string {
+  return SET_PASSWORD_MESSAGES[reason];
+}
+
+type PostResult = { kind: "reply"; status: number; json: unknown } | { kind: "network" | "timeout" };
+
+async function post(path: string, body: unknown): Promise<PostResult> {
+  const outcome = await requestJson(path, { method: "POST", body });
+  if (outcome.kind === "ok") return { kind: "reply", status: outcome.status, json: outcome.value };
+  if (outcome.kind === "error") return { kind: "reply", status: outcome.status, json: outcome.body };
+  return { kind: outcome.kind === "timeout" ? "timeout" : "network" };
 }
 
 /** The page the set-password reply names, if it is on this site; sign-in otherwise. */
@@ -84,19 +112,17 @@ export function createHttpAuthApi(base = "/api/auth", v1Base = "/api/v1"): AuthA
   return {
     async signIn({ email, password, rememberMe }) {
       const result = await post(`${base}/sign-in/email`, { email: email.trim(), password, rememberMe });
-      if (!result) return { ok: false, reason: "network" };
+      if (result.kind !== "reply") return { ok: false, reason: result.kind };
       if (result.status < 300) return { ok: true, redirectTo: homeFor(result.json) };
       return { ok: false, reason: mapAuthError(result.status, result.json) as SignInFailure };
     },
     async setPassword({ token, newPassword, privacyNoticeVersion }) {
       const result = await post(`${v1Base}/auth/setup-password`, { token, newPassword, privacyNoticeVersion });
-      if (!result) return { ok: false, reason: "network" };
+      if (result.kind !== "reply") return { ok: false, reason: result.kind };
       if (result.status < 300) return { ok: true, redirectTo: setPasswordRedirect(result.json) };
       // The setup route's body check fails on a password outside the length rules.
       if (errorCode(result.json) === "VALIDATION_ERROR") return { ok: false, reason: "weak" };
-      // A reply came back, so this is never the connection.
-      const reason = mapAuthError(result.status, result.json);
-      return { ok: false, reason: reason === "network" ? "server" : (reason as SetPasswordFailure) };
+      return { ok: false, reason: mapAuthError(result.status, result.json) as SetPasswordFailure };
     },
     async signOut() {
       await post(`${base}/sign-out`, {});

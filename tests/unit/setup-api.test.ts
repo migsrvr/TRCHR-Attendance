@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createMockSetupApi, setupErrorMessage } from "@/lib/setup/api";
+import { createHttpSetupApi, createMockSetupApi, setupErrorMessage } from "@/lib/setup/api";
 
 describe("setup API", () => {
   it("refuses a duplicate department name, ignoring case and spaces", async () => {
@@ -14,7 +14,7 @@ describe("setup API", () => {
     expect(setupErrorMessage(409, { error: { code: "VERSION_LOCKED" } })).toMatch(/locked/);
     expect(setupErrorMessage(409, { error: { code: "ALREADY_REVOKED" } })).toMatch(/revoked/i);
     expect(setupErrorMessage(403, null)).toMatch(/Only HR/);
-    expect(setupErrorMessage(500, null)).toMatch(/connection/);
+    expect(setupErrorMessage(500, null)).toBe("Something went wrong on our side.");
     // A bad office network names the entry, as the server says.
     const bad = '"03.0.113.7" is not an internet address or a range of at least /16 (IPv4) or /48 (IPv6).';
     expect(setupErrorMessage(400, { error: { code: "INVALID_NETWORK", message: bad } })).toBe(bad);
@@ -37,5 +37,34 @@ describe("setup API", () => {
       expect(rotatedAll.value.rotatedCount).toBe(2);
     }
     expect(setupErrorMessage(404, { error: { code: "NO_ACTIVE_CHECKPOINTS" } })).toMatch(/no active QR/i);
+  });
+});
+
+describe("setup API over HTTP", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reports a 400 validation error as a server reply with its reference", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: "VALIDATION_ERROR", retryable: false } }), {
+          status: 400,
+          headers: { "X-Correlation-Id": "9a8b7c6d5e4f" },
+        }),
+      ),
+    );
+    await expect(createHttpSetupApi().addDepartment("Leasing")).resolves.toEqual({
+      ok: false,
+      message: "Something went wrong on our side. Reference 9a8b7c6d.",
+    });
+  });
+
+  it("shows the server's wording for a bad office network", async () => {
+    const bad = '"10.0.0.0/8" is not a range of at least /16.';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: "INVALID_NETWORK", message: bad } }), { status: 400 })),
+    );
+    await expect(createHttpSetupApi().saveOffice({ radiusM: 60, maxAccuracyM: 50 })).resolves.toEqual({ ok: false, message: bad });
   });
 });

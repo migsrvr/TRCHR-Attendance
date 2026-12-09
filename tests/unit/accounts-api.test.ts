@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { accountErrorMessage, createMockAccountsApi } from "@/lib/accounts/api";
+import { accountErrorMessage, createHttpAccountsApi, createMockAccountsApi } from "@/lib/accounts/api";
 
 const input = {
   clientRequestId: "req-1",
@@ -29,7 +29,7 @@ describe("accounts API", () => {
   it("maps codes to plain messages and falls back to a generic one", () => {
     expect(accountErrorMessage(409, { error: { code: "EMAIL_TAKEN" } })).toMatch(/already has an account/);
     expect(accountErrorMessage(403, null)).toMatch(/HR/);
-    expect(accountErrorMessage(500, null)).toMatch(/connection/);
+    expect(accountErrorMessage(500, null)).toBe("Something went wrong on our side.");
   });
 
   it("resends a link, signs out devices and toggles an account", async () => {
@@ -38,5 +38,33 @@ describe("accounts API", () => {
     expect((await api.signOutEverywhere("ana-reyes")).ok).toBe(true);
     expect(await api.setDisabled("ana-reyes", true)).toEqual({ ok: true, value: { status: "DISABLED" } });
     expect(await api.setDisabled("ana-reyes", false)).toEqual({ ok: true, value: { status: "ACTIVE" } });
+  });
+});
+
+describe("accounts API over HTTP", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows a server error with its reference, not the connection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", retryable: true, correlationId: "c0ffee12-3456" } }), { status: 500 }),
+      ),
+    );
+    await expect(createHttpAccountsApi().resendSetupLink("rina")).resolves.toEqual({
+      ok: false,
+      message: "Something went wrong on our side. Reference c0ffee12. Try again in a moment.",
+    });
+  });
+
+  it("keeps its own message for a known code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: "INTERN_BUSY", correlationId: "x" } }), { status: 409 })),
+    );
+    await expect(createHttpAccountsApi().deleteIntern("rina", "Rina Mendoza")).resolves.toEqual({
+      ok: false,
+      message: "The intern was using the app just now. Try deleting again.",
+    });
   });
 });

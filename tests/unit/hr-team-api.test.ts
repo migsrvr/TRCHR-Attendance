@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createMockHrTeamApi, hrTeamErrorMessage } from "@/lib/hr-team/api";
+import { createHttpHrTeamApi, createMockHrTeamApi, hrTeamErrorMessage } from "@/lib/hr-team/api";
 
 describe("HR team API", () => {
   it("invites an HR user and rejects duplicate emails", async () => {
@@ -28,5 +28,21 @@ describe("HR team API", () => {
       message: hrTeamErrorMessage(409, { error: { code: "CANNOT_DISABLE_SELF" } }),
     });
     expect(hrTeamErrorMessage(409, { error: { code: "LAST_ACTIVE_HR" } })).toMatch(/active HR account/i);
+  });
+});
+
+describe("HR team API over HTTP", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reports an unknown server error with its reference", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("Bad gateway", { status: 504, headers: { "X-Correlation-Id": "0011223344" } })),
+    );
+    await expect(createHttpHrTeamApi().resendSetupLink("hr-1")).resolves.toEqual({
+      ok: false,
+      message: "Something went wrong on our side. Reference 00112233.",
+    });
+    expect(hrTeamErrorMessage(500, null)).toBe("Something went wrong on our side.");
   });
 });
