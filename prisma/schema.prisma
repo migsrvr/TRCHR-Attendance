@@ -320,6 +320,7 @@ model AttendanceSession {
 
   @@index([internshipId, attendanceDate, status])
   @@index([attendanceDate], map: "attendance_session_attendance_date_idx")
+  @@index([policyVersionId], map: "attendance_session_policy_version_id_idx")
   @@map("attendance_session")
 }
 

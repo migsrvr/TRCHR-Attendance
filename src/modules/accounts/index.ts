@@ -1299,30 +1299,27 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
 }
 
 export async function listDepartments(): Promise<DepartmentRowVM[]> {
-  const [office, departments] = await Promise.all([
-    prisma.office.findFirst({ select: { timezone: true } }),
+  // Counted in the database: loading every internship grew with history.
+  const [office, departments, counts] = await Promise.all([
+    getCachedOfficeMetadata(),
     prisma.department.findMany({
-      include: {
-        internships: {
-          include: { intern: { select: { status: true } } },
-        },
-      },
+      select: { id: true, name: true, active: true, deactivatedAtUtc: true },
       orderBy: [{ active: "desc" }, { name: "asc" }],
     }),
+    prisma.$queryRaw<{ departmentId: string; activeInterns: number; settingUp: number; finished: number }[]>`
+      SELECT i.department_id::text AS "departmentId",
+        (COUNT(*) FILTER (WHERE i.status = 'ACTIVE' AND u.status = 'ACTIVE'))::int AS "activeInterns",
+        (COUNT(*) FILTER (WHERE i.status = 'ACTIVE' AND u.status = 'PENDING'))::int AS "settingUp",
+        (COUNT(*) FILTER (WHERE i.status = 'COMPLETED'))::int AS "finished"
+      FROM "internship" i
+      JOIN "user" u ON u.id = i.intern_user_id
+      GROUP BY i.department_id`,
   ]);
   const timeZone = office?.timezone ?? "Asia/Manila";
+  const countsById = new Map(counts.map((row) => [row.departmentId, row]));
 
   return departments.map((dept) => {
-    let activeInterns = 0;
-    let settingUp = 0;
-    let finished = 0;
-    for (const internship of dept.internships) {
-      if (internship.status === "COMPLETED") finished += 1;
-      else if (internship.status === "ACTIVE") {
-        if (internship.intern.status === "PENDING") settingUp += 1;
-        else if (internship.intern.status === "ACTIVE") activeInterns += 1;
-      }
-    }
+    const { activeInterns = 0, settingUp = 0, finished = 0 } = countsById.get(dept.id) ?? {};
     return {
       id: dept.id,
       name: dept.name,
@@ -1492,8 +1489,8 @@ async function manageableStaff(
 }
 
 export async function listHrUsers(currentActor?: { readonly userId: string; readonly role: UserRole }): Promise<HrTeamVM> {
-  const [office, users] = await Promise.all([
-    prisma.office.findFirst({ select: { timezone: true }, orderBy: { createdAt: "asc" } }),
+  const [office, users, canInviteIt] = await Promise.all([
+    getCachedOfficeMetadata(),
     prisma.user.findMany({
       where: { role: { in: STAFF_ROLES } },
       select: {
@@ -1507,6 +1504,7 @@ export async function listHrUsers(currentActor?: { readonly userId: string; read
       },
       orderBy: [{ status: "asc" }, { name: "asc" }],
     }),
+    currentActor ? mayInviteIt(prisma, currentActor.role) : false,
   ]);
   const timeZone = office?.timezone ?? "Asia/Manila";
   const todayIso = officeDateIso(new Date(), timeZone);
@@ -1531,7 +1529,7 @@ export async function listHrUsers(currentActor?: { readonly userId: string; read
     };
   });
 
-  return { users: rows, canInviteIt: currentActor ? await mayInviteIt(prisma, currentActor.role) : false };
+  return { users: rows, canInviteIt };
 }
 
 export async function inviteHrUser(input: {

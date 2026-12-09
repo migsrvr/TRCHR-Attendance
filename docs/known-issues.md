@@ -26,6 +26,14 @@ Last updated: 2026-12-09.
 
 ## Fixed
 
+### `perf/setup-pages`: Setup pages waited on extra database round trips
+- Office and QR and Policies first looked up the office, then ran their other queries. They now take the office id and time zone from the 60 s office cache (`getCachedOfficeMetadata`, cleared on office save and policy publish) and send the rest together. Office and QR: same 4 queries, one round trip instead of two. Policies: 1 query instead of 2.
+- Departments loaded every internship and its intern to count them (4 queries in three round trips, growing with history). The counts now come from one SQL query: 2 queries, one round trip. Same numbers and order.
+- HR and IT team: the office time zone comes from the cache and the "may invite IT" count runs with the staff list (2 queries in one round trip instead of 3 in two).
+- New migration `0005_policy_session_index`: index on `attendance_session.policy_version_id`. Prisma counts sessions per policy version by grouping the whole table; with the index it reads the small index only (45 pages instead of 1,021 for 50,000 sessions). **Apply it to production before merging.**
+- Not changed: the Reviews badge counts (3, sent together) still run on every page so the badge is never out of date. Sidebar links still prefetch, as PR #26 chose and `tests/components/hr-prefetch.test.tsx` pins; each prefetch runs the HR layout's sign-in check.
+- Tests: `tests/integration/postgres-hr-setup.test.ts` logs every query and fails if the page frame, Office and QR, Policies, Departments or HR and IT team send more than now, or if Office and QR looks the office up first; it also pins what each shows.
+
 ### `fix/setup-hardening`: Office and QR and Policies failed after a deploy
 - Cause: migration `0003_office_networks` reached production after the code that reads `office.allowed_networks`. Every office read loaded all columns, so Office and QR, Policies, saving the office, adding checkpoints and new policy drafts all failed (reproduced on a database migrated to 0002: "Something went wrong" and 500s), while other pages worked and `/api/v1/health/ready` still said ready.
 - Office reads in `src/modules/offices` now name their columns. Only the Wi-Fi list reads `allowed_networks`; without the column, Office and QR still loads and says "The database needs an update. Tell IT.", and changing the list answers 503 `SCHEMA_BEHIND`. Any other missing column or table gives the same 503 from `errorResponse` and the same notice on both Setup pages (`src/lib/db/schema-errors.ts`).

@@ -11,7 +11,7 @@ import { cache } from "react";
 import { officeLocalToUtc } from "@/domain/calculation/engine";
 import { policyRulesToAttendancePolicy, validatePolicy, type PolicyRules } from "@/lib/ui/policy";
 import { prisma } from "@/lib/db";
-import { invalidateOfficeCache } from "@/lib/db/cache";
+import { getCachedOfficeMetadata, invalidateOfficeCache } from "@/lib/db/cache";
 import { isSchemaBehindError } from "@/lib/db/schema-errors";
 import { AppError, qrKeysNotSetError, schemaBehindError } from "@/lib/http/errors";
 import { loadQrKeyringConfig, signQrCredential, type QrKeyringConfig } from "@/lib/qr/signer";
@@ -261,23 +261,44 @@ export const getPrimaryOffice = cache(async () => {
   return office;
 });
 
+/**
+ * The office a Setup page reads: the one named, or the first office from the
+ * 60 s office cache (cleared when the office is saved or a policy published).
+ * Knowing the id up front lets the page send all its queries at once.
+ */
+async function setupOfficeRef(
+  officeId: string | undefined,
+): Promise<{ readonly id: string; readonly timezone: string | null }> {
+  if (officeId) return { id: officeId, timezone: null };
+  const cached = await getCachedOfficeMetadata();
+  if (!cached) {
+    throw new AppError(503, "OFFICE_NOT_CONFIGURED", "No office record has been seeded yet.", false);
+  }
+  return { id: cached.id, timezone: cached.timezone };
+}
+
+function policyRowsOf(officeId: string) {
+  return prisma.attendancePolicyVersion.findMany({
+    where: { officeId },
+    include: { _count: { select: { sessions: true } } },
+    orderBy: { version: "desc" },
+  });
+}
+
 export async function getOfficeSetup(
   officeId?: string,
 ): Promise<OfficeSetupVM & { readonly officeId: string; readonly schemaBehind: boolean }> {
-  const office = officeId ? await findOffice(prisma, officeId) : await getPrimaryOffice();
-  if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
-  const [allowedNetworks, policyRows, checkpointRows] = await Promise.all([
-    readAllowedNetworks(prisma, office.id),
-    prisma.attendancePolicyVersion.findMany({
-      where: { officeId: office.id },
-      include: { _count: { select: { sessions: true } } },
-      orderBy: { version: "desc" },
-    }),
+  const ref = await setupOfficeRef(officeId);
+  const [office, allowedNetworks, policyRows, checkpointRows] = await Promise.all([
+    findOffice(prisma, ref.id),
+    readAllowedNetworks(prisma, ref.id),
+    policyRowsOf(ref.id),
     prisma.qrCheckpoint.findMany({
-      where: { officeId: office.id },
+      where: { officeId: ref.id },
       orderBy: [{ active: "desc" }, { action: "asc" }, { createdAt: "asc" }],
     }),
   ]);
+  if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
 
   const versions = mapPolicyVersions(policyRows, office.timezone);
   const activePolicy =
@@ -328,13 +349,12 @@ export async function listPolicyVersions(
   selectedVersion?: number,
   officeId?: string,
 ): Promise<PoliciesVM & { readonly officeId: string }> {
-  const office = officeId ? await findOffice(prisma, officeId) : await getPrimaryOffice();
+  const ref = await setupOfficeRef(officeId);
+  const [office, rows] = await Promise.all([
+    ref.timezone === null ? findOffice(prisma, ref.id) : { id: ref.id, timezone: ref.timezone },
+    policyRowsOf(ref.id),
+  ]);
   if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
-  const rows = await prisma.attendancePolicyVersion.findMany({
-    where: { officeId: office.id },
-    include: { _count: { select: { sessions: true } } },
-    orderBy: { version: "desc" },
-  });
 
   const versions = mapPolicyVersions(rows, office.timezone);
   const fallback = versions.find((v) => v.state === "DRAFT") ?? versions[0];
