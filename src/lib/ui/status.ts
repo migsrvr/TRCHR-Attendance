@@ -150,6 +150,16 @@ export function presentStatus(kind: StatusKind, audience: Audience): StatusPrese
   }
 }
 
+/**
+ * The intern's status for today on Home and Scan: in office while a session is
+ * open, complete once they have timed out, otherwise no Time in yet.
+ */
+export function internTodayStatus(openSince: string | null, scannedToday: boolean): { kind: StatusKind; meta?: string } {
+  if (openSince) return { kind: { type: "session", value: "OPEN" }, meta: `since ${openSince}` };
+  if (scannedToday) return { kind: { type: "session", value: "COMPLETE" } };
+  return { kind: { type: "today", value: "NOT_STARTED" } };
+}
+
 /** A pending correction old enough to escalate; HR lists show its age in the attention color. */
 export function isOverdue(kind: StatusKind): boolean {
   return kind.type === "correction" && kind.value === "PENDING" && (kind.ageWorkdays ?? 0) >= REVIEW_THRESHOLD_WORKDAYS;

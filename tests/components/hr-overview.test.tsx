@@ -77,6 +77,15 @@ describe("OverviewView", () => {
     expect(html).toContain("Finishing soon");
   });
 
+  it("shows no end date or pace for an intern without an end date", async () => {
+    const data = await getHrOverview();
+    const openEnded = { ...data.behindPace[0]!, name: "Open Ended", endDateIso: null, paceDeltaMinutes: null };
+    const html = renderToStaticMarkup(<OverviewView data={{ ...data, behindPace: [openEnded] }} />);
+    expect(html).toContain("Open Ended</a>");
+    expect(html).not.toContain("On track");
+    expect(html.match(/>—<\/td>/g)).toHaveLength(2);
+  });
+
   it("says when nothing is waiting", async () => {
     const data = await getHrOverview();
     const html = renderToStaticMarkup(

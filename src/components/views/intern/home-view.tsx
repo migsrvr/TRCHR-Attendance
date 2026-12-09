@@ -6,6 +6,7 @@ import { HoursProgress } from "@/components/attendance/hours-progress";
 import { ButtonLink } from "@/components/ui/button";
 import { StatusMark } from "@/components/ui/status-mark";
 import { formatLongDate, formatShortDate } from "@/lib/ui/format";
+import { internTodayStatus } from "@/lib/ui/status";
 import type { InternHomeVM } from "@/lib/ui/view-models";
 
 function greeting(nowClock: string): string {
@@ -19,6 +20,7 @@ export function HomeView({ data }: { data: InternHomeVM }) {
   const firstName = data.identity.name.split(" ")[0];
   const { openSince, sessions } = data.today;
   const scansToday = sessions.length > 0;
+  const todayStatus = internTodayStatus(openSince, scansToday);
 
   return (
     <div className="flex flex-col gap-3.5 p-4">
@@ -34,13 +36,7 @@ export function HomeView({ data }: { data: InternHomeVM }) {
       <section className="rounded-panel border border-border bg-card p-4 shadow-card">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold leading-5">Today</h2>
-          {openSince ? (
-            <StatusMark kind={{ type: "session", value: "OPEN" }} audience="intern" meta={`since ${openSince}`} />
-          ) : scansToday ? (
-            <StatusMark kind={{ type: "session", value: "COMPLETE" }} audience="intern" />
-          ) : (
-            <StatusMark kind={{ type: "today", value: "NOT_STARTED" }} audience="intern" />
-          )}
+          <StatusMark kind={todayStatus.kind} audience="intern" meta={todayStatus.meta} />
         </div>
 
         {scansToday ? (

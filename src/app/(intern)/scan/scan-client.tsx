@@ -18,6 +18,7 @@ import { newId } from "@/lib/ui/id";
 import { createLatestOnly } from "@/lib/ui/latest-only";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { blockedCopy, failureCopy } from "@/lib/ui/scan-copy";
+import { internTodayStatus } from "@/lib/ui/status";
 import {
   alignToServerClock,
   initialScanState,
@@ -61,6 +62,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
   );
   const [state, dispatch] = useReducer(scanReducer, context.openSince ? "TIME_OUT" : "TIME_IN", initialScanState);
   const [openSince, setOpenSince] = useState(context.openSince);
+  const [scannedToday, setScannedToday] = useState(context.scannedToday);
   const [summary, setSummary] = useState<TodaySummary | null | "error">(null);
   const device = useDevice();
   const [pageVisible, setPageVisible] = useState(true);
@@ -158,6 +160,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
     const commitSavedReceipt = (receipt: ScanReceipt) => {
       if (receipt.action === "TIME_IN") {
         setOpenSince(formatClock(new Date(receipt.receivedAtUtc), context.timeZone));
+        setScannedToday(true);
       } else {
         setOpenSince(null);
         setSummary(null);
@@ -239,6 +242,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
     };
   }, [state, api]);
 
+  const todayStatus = internTodayStatus(openSince, scannedToday);
   const identity = {
     name: context.internName,
     department: context.department,
@@ -252,8 +256,8 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
       body = (
         <ScanReadyView
           identity={identity}
-          status={openSince ? { type: "session", value: "OPEN" } : { type: "today", value: "NOT_STARTED" }}
-          statusMeta={openSince ? `since ${openSince}` : undefined}
+          status={todayStatus.kind}
+          statusMeta={todayStatus.meta}
           expected={state.expected}
           cameraState={state.status}
           cameraSlot={

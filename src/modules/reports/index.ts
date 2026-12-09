@@ -16,7 +16,17 @@ import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { AppError } from "@/lib/http/errors";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { toCsv as toRfc4180Csv } from "@/lib/ui/csv";
-import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysSoFar } from "@/lib/ui/dtr";
+import {
+  countedRange,
+  datesBetween,
+  defaultPeriod,
+  dtrSearch,
+  formatRange,
+  isWeekend,
+  parseDtrScope,
+  workdaysSoFar,
+  type InternshipDates,
+} from "@/lib/ui/dtr";
 import { dtrCsv } from "@/lib/ui/dtr-csv";
 import { formatClock, officeDateIso } from "@/lib/ui/format";
 import { clockToMinutes } from "@/lib/ui/timeline";
@@ -215,6 +225,11 @@ export async function buildDtrPage(
               orderBy: { intern: { name: "asc" } },
             });
 
+      const internshipDates = (internship: (typeof internships)[number]): InternshipDates => ({
+        startIso: dateToIso(internship.startDate),
+        endIso: internship.endDate ? dateToIso(internship.endDate) : null,
+      });
+
       const buildInternDays = (internship: (typeof internships)[number]): { days: DtrDayVM[]; remainingMinutes: number } => {
         const credits = aggregateDayCredits(
           internship.sessions.map((s) => ({
@@ -230,6 +245,8 @@ export async function buildDtrPage(
 
         const endCap = range.to > todayIso ? todayIso : range.to;
         const allDates = range.from <= endCap ? datesBetween(range.from, endCap) : [];
+        // Days before the start or after the end are not missed days.
+        const counted = countedRange(range.from, range.to, todayIso, internshipDates(internship));
         const days: DtrDayVM[] = [];
 
         for (const dateIso of allDates) {
@@ -237,7 +254,7 @@ export async function buildDtrPage(
           const corr = internship.correctionRequests.find((c) => dateToIso(c.attendanceDate) === dateIso);
 
           if (daySessions.length === 0 && !corr) {
-            if (!isWeekend(dateIso, workdayList)) {
+            if (counted && dateIso >= counted.from && dateIso <= counted.to && !isWeekend(dateIso, workdayList)) {
               days.push({ dateIso, sessions: [], state: "none", creditedMinutes: 0, rawMinutes: null });
             }
             continue;
@@ -327,7 +344,7 @@ export async function buildDtrPage(
             days: scope.includePending ? allDays : allDays.filter((d) => d.state === "credited" || d.state === "none"),
             creditedMinutes: allDays.reduce((sum, d) => sum + d.creditedMinutes, 0),
             daysCredited: allDays.filter((d) => d.state === "credited" && d.creditedMinutes > 0).length,
-            workdays,
+            workdays: workdaysSoFar(range.from, range.to, todayIso, workdayList, internshipDates(target)),
             pending: pendingDays.map((d) => {
               const corr = target.correctionRequests.find(
                 (c) => dateToIso(c.attendanceDate) === d.dateIso && (c.status === "PENDING" || c.status === "NEEDS_INFO"),

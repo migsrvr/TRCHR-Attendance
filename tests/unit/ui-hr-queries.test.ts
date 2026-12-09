@@ -41,7 +41,7 @@ describe("HR sample data", () => {
   it("sorts hours furthest behind first and finishing soonest first", async () => {
     const { behindPace, finishingSoon } = await getHrOverview();
     const paces = behindPace.map((row) => row.paceDeltaMinutes);
-    expect(paces).toEqual([...paces].sort((a, b) => a - b));
+    expect(paces).toEqual([...paces].sort((a, b) => a! - b!));
     const ends = finishingSoon.map((row) => row.endDateIso);
     expect(ends).toEqual([...ends].sort());
   });

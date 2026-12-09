@@ -2,13 +2,14 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-07.
+Last updated: 2026-12-09.
 
 ## Open bugs
 
 | Bug | Where | Impact | Notes |
 | --- | --- | --- | --- |
 | No holiday calendar | | A holiday on a policy workday shows as "No scans" and counts as a workday | Out of scope for the pilot. |
+| Correction previews use the newest published policy | `getCorrectionDetailForIntern`, `getCorrectionForReview` in `src/modules/corrections/index.ts` | While a policy published for a later date is waiting, the credit shown on a correction (to the intern and HR) uses it; approval itself uses the right one | Use `pickPolicyInEffect` at the proposed Time in. |
 
 ## Known limits (by design or deferred)
 
@@ -24,6 +25,17 @@ Last updated: 2026-12-07.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `fix/hours-and-workdays`: hours, workdays and small fixes from a live QA
+- Overview Hours progress treated a missing end date as today: an intern with no end date showed "End date" today and a pace like "−486h", and was listed under Behind pace and Finishing soon. Such interns now have no end date and no pace, and are left out of both lists (`paceDeltaMinutes`, `behindPaceRows`, `finishingSoonRows` in `src/lib/ui/hours.ts`).
+- DTR and History counted workdays before the internship start (an intern who started Dec 7 had "1 of 7 workdays" and "No attendance" rows for Dec 1–4). Counts and empty rows now run from the later of the range start and the internship start, to the earliest of the range end, the internship end and today (`countedRange` / `workdaysSoFar` in `src/lib/ui/dtr.ts`). The department DTR still counts the whole range.
+- The intern profile said pending corrections "could add 0h 00m". It now adds up what approving each open request would add, worked out the way approval does it (`correctionCreditGain` in `src/modules/attendance/credit.ts`).
+- A policy published for a later date showed (timeline hours, policy label) before its start. "The policy in effect" is now one rule, `policyInEffectWhere` / `pickPolicyInEffect` in `src/lib/db/policy-in-effect.ts`, used by the office cache (still 60 s, so it changes within a minute of the start), workdays, the intern home and the intern profile.
+- Scan said "No Time in yet" after a finished day; it now shows Complete, like Home (`internTodayStatus` in `src/lib/ui/status.ts`).
+- Needs you showed only "Proposes Time out 17:00" for a request with both times; it now says "Proposes 09:00–17:00" (`hrProposalLabel`).
+- The intern profile said "Rejected scans" in a stat and "Refused scans" in the list; both say "Refused scans" now.
+- `?limit=abc` on `GET /api/v1/me/attendance` gave a server error; the limit is now read by `pageLimit` (`src/lib/http/page-limit.ts`): 50 by default, 1–200.
+- Tests: `tests/integration/postgres-hours-workdays.test.ts`, `tests/unit/hours-and-workdays.test.ts`, and additions to the office cache, overview and profile tests.
 
 ### `feat/office-network-check`: office Wi-Fi check, flagged scans for HR
 - New migration `0003_office_networks` (`office.allowed_networks`, empty by default, so nothing changes until HR sets it). **Apply it to production before merging.**
@@ -131,4 +143,7 @@ Last updated: 2026-12-07.
 - **Departments are cached for 60 s in `.next/cache`.** Clear it between local real-mode runs on a recreated database.
 - **Windows:** `vercel link` overwrites `.env.local`; some generated paths exceed the default path length.
 - **Wait for the page's scripts before typing in a browser test.** `fill()` on a server-rendered field before React has loaded can leave a mangled value (we saw "03.0.113.7" for "203.0.113.7"). Retry the action with `expect(...).toPass()`, or change settings through the API.
+- **A missing end date is not today.** Internships may have no end date; show nothing and skip pace, never fall back to today.
+- **Clamp date ranges to the internship.** Days before the start or after the end are not missed workdays.
+- **"Published" is not "in effect".** A policy can be published for a later date. Pick the policy with `policyInEffectWhere` / `pickPolicyInEffect`, never just the highest published version.
 - **Never write coordinates to the audit log.** `redactAuditValues` strips latitude and longitude keys; record that the pin moved instead.

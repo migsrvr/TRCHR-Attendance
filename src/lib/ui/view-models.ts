@@ -181,9 +181,10 @@ export interface HoursRowVM {
   department: string;
   creditedMinutes: number;
   requiredMinutes: number;
-  endDateIso: string;
-  /** Credited minus expected by today (calculation engine). Negative = behind. */
-  paceDeltaMinutes: number;
+  /** Null when the internship has no end date. */
+  endDateIso: string | null;
+  /** Credited minus expected by today (calculation engine). Negative = behind. Null without an end date. */
+  paceDeltaMinutes: number | null;
 }
 
 export interface HrOverviewVM {

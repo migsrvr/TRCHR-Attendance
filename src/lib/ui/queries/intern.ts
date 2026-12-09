@@ -39,6 +39,8 @@ export interface ScanContext {
   timeZone: string;
   /** Office-local "HH:MM" when today's open session started, or null. */
   openSince: string | null;
+  /** True once the intern has scanned in today (Time in saved). */
+  scannedToday: boolean;
 }
 
 const OFFICE_TIME_ZONE = "Asia/Manila";
@@ -56,6 +58,7 @@ export async function getScanContext(options: { openSince?: string | null } = {}
       todayIso: officeDateIso(new Date(), OFFICE_TIME_ZONE),
       timeZone: OFFICE_TIME_ZONE,
       openSince: options.openSince ?? null,
+      scannedToday: Boolean(options.openSince),
     };
   }
   const actor = (await requirePageIntern("/scan"))!;

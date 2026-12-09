@@ -46,7 +46,7 @@ function HoursTable({ rows }: { rows: HoursRowVM[] }) {
         <tbody>
           {rows.map((row) => {
             const progress = hoursProgress(row);
-            const pace = paceStatus(row.paceDeltaMinutes);
+            const pace = row.paceDeltaMinutes === null ? null : paceStatus(row.paceDeltaMinutes);
             return (
               <tr key={row.internId} className="group">
                 <td className={cn(TD, "pl-5")}>
@@ -66,15 +66,15 @@ function HoursTable({ rows }: { rows: HoursRowVM[] }) {
                   </div>
                 </td>
                 <td className={cn(TD, "text-right font-mono text-[13px]")}>{formatDuration(progress.remainingMinutes)}</td>
-                <td className={cn(TD, "text-right font-mono text-[13px]")}>{formatShortDate(row.endDateIso)}</td>
+                <td className={cn(TD, "text-right font-mono text-[13px]")}>{row.endDateIso ? formatShortDate(row.endDateIso) : "—"}</td>
                 <td
                   className={cn(
                     TD,
                     "pr-5 text-right font-mono text-[13px]",
-                    pace.alert ? "font-semibold text-attn" : "text-muted-foreground",
+                    pace?.alert ? "font-semibold text-attn" : "text-muted-foreground",
                   )}
                 >
-                  {pace.label}
+                  {pace ? pace.label : "—"}
                 </td>
               </tr>
             );

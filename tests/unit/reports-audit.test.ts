@@ -66,6 +66,8 @@ describe("DTR day with one session still pending", () => {
         id: "n",
         ...intern,
         requiredMinutes: 6000,
+        startDate: new Date("2026-09-01T00:00:00Z"),
+        endDate: null,
         sessions: [session("COMPLETE", "00:00", "04:00"), session("REVIEW", "05:00", null)],
         correctionRequests: [],
       },
