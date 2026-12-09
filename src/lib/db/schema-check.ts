@@ -18,6 +18,7 @@ export const EXPECTED_MIGRATIONS = [
   "0002_it_role",
   "0003_office_networks",
   "0004_query_indexes",
+  "0005_policy_session_index",
 ] as const;
 
 export type SchemaCheck = { readonly ok: true } | { readonly ok: false; readonly reason: string };
