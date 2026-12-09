@@ -8,7 +8,7 @@ import { AddCheckpointDialog } from "@/components/views/hr/add-checkpoint-dialog
 import { CheckpointActions } from "@/components/views/hr/checkpoint-actions";
 import { OfficeSettingsForm } from "@/components/views/hr/office-settings-form";
 import { RotateAllCheckpointsDialog } from "@/components/views/hr/rotate-all-checkpoints-dialog";
-import { ExampleValuesBanner, versionRange } from "@/components/views/hr/setup-shared";
+import { ExampleValuesBanner, SchemaBehindNotice, versionRange } from "@/components/views/hr/setup-shared";
 import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { formatDuration, formatLongDate, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { roundingLabel, workdaysLabel } from "@/lib/ui/policy";
@@ -53,6 +53,9 @@ export function OfficeSetupView({
         subtitle="Where scans count, which codes are valid, and the rules that turn sessions into credited hours."
       />
       {canEdit ? null : <ViewOnlyNote />}
+      {data.schemaBehind ? (
+        <SchemaBehindNotice detail="Until then the office Wi-Fi list can't be read or changed. Everything else here works." />
+      ) : null}
       <ExampleValuesBanner>
         Radius, accuracy and policy numbers below are placeholders until HR confirms them and they are tested at the real
         entrance on interns&apos; phones.
@@ -67,7 +70,12 @@ export function OfficeSetupView({
           />
           {/* A disabled fieldset keeps the values readable but unchangeable for IT. */}
           <fieldset disabled={!canEdit} className="contents">
-            <OfficeSettingsForm office={data.office} currentIp={data.currentIp} mock={mock} />
+            <OfficeSettingsForm
+              office={data.office}
+              currentIp={data.currentIp}
+              networksUnavailable={data.schemaBehind === true}
+              mock={mock}
+            />
           </fieldset>
         </Card>
 

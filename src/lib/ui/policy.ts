@@ -58,19 +58,39 @@ export interface DayCredit {
   clipped: boolean;
 }
 
+/**
+ * "HH:MM" to minutes, or null when empty or unreadable. An end may be "24:00"
+ * (midnight at the end of the day): stored windows can end at 1440 minutes.
+ */
+export function policyClockToMinutes(clock: string, edge: "start" | "end"): number | null {
+  if (edge === "end" && clock === "24:00") return 24 * 60;
+  try {
+    return clockToMinutes(clock);
+  } catch {
+    return null;
+  }
+}
+
+function requireClock(clock: string, edge: "start" | "end"): number {
+  const minutes = policyClockToMinutes(clock, edge);
+  if (minutes === null) throw new Error(`Invalid clock time: ${clock}`);
+  return minutes;
+}
+
+/** Throws on unreadable times: run validatePolicy first. */
 export function policyRulesToAttendancePolicy(rules: PolicyRules, version = 1): AttendancePolicy {
   const { roundingMode, roundingUnitMinutes } = uiRoundingToCreditRounding(rules.rounding);
   return {
     version,
     workdays: rules.workdays,
-    scheduleRules: [{ startMinutes: clockToMinutes(rules.start), endMinutes: clockToMinutes(rules.end) }],
+    scheduleRules: [{ startMinutes: requireClock(rules.start, "start"), endMinutes: requireClock(rules.end, "end") }],
     breakRules:
       rules.breakMinutes > 0
         ? [
             {
               requiredBreakMinutes: rules.breakMinutes,
-              windowStartMinutes: clockToMinutes(rules.breakWindow.start),
-              windowEndMinutes: clockToMinutes(rules.breakWindow.end),
+              windowStartMinutes: requireClock(rules.breakWindow.start, "start"),
+              windowEndMinutes: requireClock(rules.breakWindow.end, "end"),
               gapCountsTowardBreak: rules.gapCountsTowardBreak,
             },
           ]
@@ -136,17 +156,21 @@ export type PolicyErrors = Partial<
   Record<"workdays" | "schedule" | "breakMinutes" | "breakWindow" | "capMinutes", string>
 >;
 
+/** Never throws: an empty or unreadable time is reported on its field. */
 export function validatePolicy(rules: PolicyRules): PolicyErrors {
   const errors: PolicyErrors = {};
-  const span = clockToMinutes(rules.end) - clockToMinutes(rules.start);
+  const start = policyClockToMinutes(rules.start, "start");
+  const end = policyClockToMinutes(rules.end, "end");
   if (!rules.workdays.length) errors.workdays = "Pick at least one workday.";
-  if (span <= 0) errors.schedule = "The schedule must end after it starts.";
+  if (start === null || end === null) errors.schedule = "Enter a start and end time.";
+  else if (end <= start) errors.schedule = "The schedule must end after it starts.";
   if (!Number.isInteger(rules.breakMinutes) || rules.breakMinutes < 0 || rules.breakMinutes > 120) {
     errors.breakMinutes = "Use a break between 0 and 120 minutes.";
   }
-  if (clockToMinutes(rules.breakWindow.end) <= clockToMinutes(rules.breakWindow.start)) {
-    errors.breakWindow = "The break window must end after it starts.";
-  }
+  const breakStart = policyClockToMinutes(rules.breakWindow.start, "start");
+  const breakEnd = policyClockToMinutes(rules.breakWindow.end, "end");
+  if (breakStart === null || breakEnd === null) errors.breakWindow = "Enter the break window times.";
+  else if (breakEnd <= breakStart) errors.breakWindow = "The break window must end after it starts.";
   if (!Number.isInteger(rules.capMinutes) || rules.capMinutes <= 0 || rules.capMinutes > 24 * 60) {
     errors.capMinutes = "Enter a daily cap like 8h 00m.";
   } else {
@@ -156,6 +180,15 @@ export function validatePolicy(rules: PolicyRules): PolicyErrors {
     }
   }
   return errors;
+}
+
+/**
+ * A new version must start tomorrow or later at the office (the server refuses
+ * anything earlier with START_IN_PAST). Null when the date is fine.
+ */
+export function policyStartProblem(fromIso: string, todayIso: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromIso)) return "Pick the date it applies from.";
+  return fromIso <= todayIso ? "Pick a date from tomorrow on." : null;
 }
 
 const FIELDS: (keyof PolicyRules)[] = [

@@ -14,10 +14,13 @@ import { roundingLabel, workdaysLabel } from "@/lib/ui/policy";
 import type { PoliciesVM, PolicyVersionVM } from "@/lib/ui/view-models";
 import { cn } from "@/lib/utils";
 
-const STATE_WORD = { DRAFT: "draft", ACTIVE: "active", SUPERSEDED: "superseded" } as const;
+const STATE_WORD = { DRAFT: "draft", ACTIVE: "active", SCHEDULED: "scheduled", SUPERSEDED: "superseded" } as const;
+
+const startsOn = (version: PolicyVersionVM) => `Starts ${formatShortDate(version.fromIso)}, ${version.fromIso.slice(0, 4)}`;
 
 function versionMeta(version: PolicyVersionVM): string {
-  if (version.state === "DRAFT") return `Starts ${formatShortDate(version.fromIso)}, ${version.fromIso.slice(0, 4)} · editing`;
+  if (version.state === "DRAFT") return `${startsOn(version)} · editing`;
+  if (version.state === "SCHEDULED") return `${startsOn(version)} · locked`;
   const sessions = `${version.sessionsUsing.toLocaleString("en-US")} sessions`;
   return version.state === "ACTIVE" ? `${versionRange(version)} · ${sessions}` : `${versionRange(version)} · locked`;
 }
@@ -31,7 +34,9 @@ function LockedDetails({ version, example }: { version: PolicyVersionVM; example
           Version {version.version} · {STATE_WORD[version.state]}
         </h3>
         <p className="mt-1 text-xs leading-[18px] text-muted-foreground">
-          {versionRange(version)} · used by {version.sessionsUsing.toLocaleString("en-US")} sessions, so it&apos;s locked
+          {version.state === "SCHEDULED"
+            ? `${startsOn(version)} · published, so it's locked`
+            : `${versionRange(version)} · used by ${version.sessionsUsing.toLocaleString("en-US")} sessions, so it's locked`}
         </p>
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5 px-5 py-4 text-[13px] leading-[19px]">
@@ -126,7 +131,7 @@ export function PoliciesView({
         <section aria-label={`Version ${data.selected.version}`} className="min-w-0 shrink grow-[2] basis-[560px] rounded-card border border-border bg-card shadow-card">
           {data.selected.state === "DRAFT" ? (
             <fieldset disabled={!canEdit} className="contents">
-              <PolicyEditor draft={data.selected} base={data.base} example={data.example} mock={mock} />
+              <PolicyEditor draft={data.selected} base={data.base} example={data.example} timeZone={data.timeZone} mock={mock} />
             </fieldset>
           ) : (
             <LockedDetails version={data.selected} example={data.example} />

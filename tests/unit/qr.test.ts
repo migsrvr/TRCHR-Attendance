@@ -1,7 +1,7 @@
 import { SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
 
-import { signQrCredential } from "@/lib/qr/signer";
+import { loadQrKeyringConfig, qrKeysProblem, signQrCredential } from "@/lib/qr/signer";
 import { QrVerificationError, verifyQrCredential } from "@/lib/qr/verifier";
 
 const SECRET_K1 = "test-signing-secret-k1-at-least-32-chars-long";
@@ -155,5 +155,28 @@ describe("QR credential signing and verification", () => {
     await expect(
       verifyQrCredential(poisoned, { issuer: ISS, audience: AUD, keyring: KEYRING }),
     ).rejects.toMatchObject({ code: "QR_INVALID" });
+  });
+});
+
+describe("QR keyring problems", () => {
+  const good = "test-signing-secret-k1-at-least-32-chars-long";
+
+  it("names the problem without showing any key", () => {
+    expect(qrKeysProblem({ QR_SIGNING_KEYS_JSON: JSON.stringify({ k1: good }) })).toBeNull();
+    expect(qrKeysProblem({ QR_SIGNING_KEY_SECRET: good })).toBeNull();
+    expect(qrKeysProblem({})).toBe("QR signing keys are not set.");
+    expect(qrKeysProblem({ QR_SIGNING_KEYS_JSON: "{not json" })).toBe("QR_SIGNING_KEYS_JSON is not valid JSON.");
+    expect(qrKeysProblem({ QR_SIGNING_KEYS_JSON: "[]" })).toBe("QR_SIGNING_KEYS_JSON must map key ids to secrets.");
+    expect(qrKeysProblem({ QR_SIGNING_KEYS_JSON: JSON.stringify({ k1: "short" }) })).toBe(
+      'No QR signing key of at least 16 characters for the active key id "k1".',
+    );
+    expect(qrKeysProblem({ QR_SIGNING_KEYS_JSON: JSON.stringify({ k2: good }), QR_ACTIVE_KID: "k1" })).toBe(
+      'No QR signing key of at least 16 characters for the active key id "k1".',
+    );
+  });
+
+  it("loadQrKeyringConfig throws the same reasons", () => {
+    expect(() => loadQrKeyringConfig({ QR_SIGNING_KEYS_JSON: "{not json" })).toThrow("QR_SIGNING_KEYS_JSON is not valid JSON.");
+    expect(loadQrKeyringConfig({ QR_SIGNING_KEY_SECRET: good }).activeKid).toBe("k1");
   });
 });

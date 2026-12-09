@@ -129,5 +129,5 @@ npx tsx --env-file=.env src/worker/index.ts
 ```
 
 Then open:
-- `http://localhost:3000/api/v1/health/ready` → should return `"status": "ready"` with `"database": true`.
+- `http://localhost:3000/api/v1/health/ready` → should return `"status": "ready"` with `database`, `schema`, `authSecret` and `qrKeys` all `true`. Anything not ok has a short reason under `problems` (see `docs/vercel-deployment.md`).
 - `http://localhost:3000` → redirects to `/sign-in` where you can sign in with `BOOTSTRAP_HR_EMAIL` and `BOOTSTRAP_HR_PASSWORD`.

@@ -104,9 +104,24 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
 
    Delete that env file afterwards. Never commit it.
-6. Deploy, then open `/api/v1/health/ready` and expect HTTP 200 with `"status": "ready"`.
+6. Deploy, then run the post-deploy check below.
 
 Run migrations yourself rather than in the Vercel build, so a build can never change the production database.
+
+### Every deploy: migrations first, then the post-deploy check
+
+1. If the pull request adds a folder under `prisma/migrations`, run `npm run prisma:deploy` against production (step 4) **before** merging. Code that reads a new column fails until the column exists.
+2. After Vercel finishes, open `https://trchr-attendance.vercel.app/api/v1/health/ready`. Expect HTTP 200 and `"status": "ready"`. It checks:
+
+   | Check | Not ok means |
+   | --- | --- |
+   | `database` | The app cannot reach the database. |
+   | `schema` | A migration was not applied (`problems.schema` names the missing migrations and columns). Run `npm run prisma:deploy`. |
+   | `authSecret` | `BETTER_AUTH_SECRET` is missing or too short. |
+   | `qrKeys` | `QR_SIGNING_KEYS_JSON` is missing, is not valid JSON, or has no key of 16+ characters for `QR_ACTIVE_KID`. QR posters cannot be rotated or printed. |
+
+   Any check that is not ok answers HTTP 503 with a short reason under `problems`. It never shows a secret.
+3. While the schema is behind, Office and QR shows "The database needs an update. Tell IT." and the API answers 503 `SCHEMA_BEHIND`. Missing QR keys show "QR signing keys are not set up. Tell IT." (503 `QR_KEYS_NOT_SET`).
 
 ## 6. Set up the pilot
 

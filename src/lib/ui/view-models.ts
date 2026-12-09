@@ -545,7 +545,8 @@ export interface DtrPageVM {
 
 export interface PolicyVersionVM {
   version: number;
-  state: "DRAFT" | "ACTIVE" | "SUPERSEDED";
+  /** SCHEDULED: published, but its first day is still ahead. */
+  state: "DRAFT" | "ACTIVE" | "SCHEDULED" | "SUPERSEDED";
   fromIso: string;
   /** Last day it applies; null while open-ended. */
   toIso: string | null;
@@ -585,9 +586,13 @@ export interface OfficeSetupVM {
   activePolicy: PolicyVersionVM;
   policies: PolicyVersionVM[];
   checkpoints: CheckpointVM[];
+  /** The database is missing a column the Wi-Fi list needs (a migration was not applied). */
+  schemaBehind?: boolean;
 }
 
 export interface PoliciesVM {
+  /** Office time zone, for "tomorrow" in the editor. */
+  timeZone: string;
   versions: PolicyVersionVM[];
   selected: PolicyVersionVM;
   /** What the selected draft was copied from, to mark changed fields. */

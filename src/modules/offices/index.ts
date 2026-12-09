@@ -12,8 +12,9 @@ import { officeLocalToUtc } from "@/domain/calculation/engine";
 import { policyRulesToAttendancePolicy, validatePolicy, type PolicyRules } from "@/lib/ui/policy";
 import { prisma } from "@/lib/db";
 import { invalidateOfficeCache } from "@/lib/db/cache";
-import { AppError } from "@/lib/http/errors";
-import { loadQrKeyringConfig, signQrCredential } from "@/lib/qr/signer";
+import { isSchemaBehindError } from "@/lib/db/schema-errors";
+import { AppError, qrKeysNotSetError, schemaBehindError } from "@/lib/http/errors";
+import { loadQrKeyringConfig, signQrCredential, type QrKeyringConfig } from "@/lib/qr/signer";
 import { officeDateIso } from "@/lib/ui/format";
 import { parseOfficeNetwork } from "@/lib/geo/office-network";
 import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS, officeLimitProblem } from "@/lib/ui/office-limits";
@@ -22,6 +23,51 @@ import { dateToIso, policyToUiRules } from "@/modules/attendance/credit";
 import { recordAuditEvent } from "@/modules/audit";
 
 const DEFAULT_QR_EXPIRY_DAYS = 30;
+
+/**
+ * The office columns Setup reads. Every office read names its columns, so a
+ * column added by a migration that has not been applied yet (as happened with
+ * allowed_networks) cannot take the Setup pages down. Only the Wi-Fi list reads
+ * allowed_networks, and it copes when the column is missing.
+ */
+const OFFICE_SELECT = {
+  id: true,
+  name: true,
+  timezone: true,
+  latitude: true,
+  longitude: true,
+  geofenceRadiusMeters: true,
+  maxAccuracyMeters: true,
+  configVersion: true,
+} as const;
+
+type OfficeClient = Pick<typeof prisma, "office">;
+
+function findOffice(client: OfficeClient, officeId: string | undefined) {
+  return officeId
+    ? client.office.findUnique({ where: { id: officeId }, select: OFFICE_SELECT })
+    : client.office.findFirst({ orderBy: { createdAt: "asc" }, select: OFFICE_SELECT });
+}
+
+/** The office Wi-Fi list, or null when the database does not have the column yet. */
+async function readAllowedNetworks(client: OfficeClient, officeId: string): Promise<string[] | null> {
+  try {
+    const row = await client.office.findUnique({ where: { id: officeId }, select: { allowedNetworks: true } });
+    return row?.allowedNetworks ?? [];
+  } catch (error) {
+    if (isSchemaBehindError(error)) return null;
+    throw error;
+  }
+}
+
+/** QR keyring for signing posters, or a clear 503 when IT has not set the keys up. */
+function requireQrConfig(): QrKeyringConfig {
+  try {
+    return loadQrKeyringConfig();
+  } catch {
+    throw qrKeysNotSetError();
+  }
+}
 
 function isExpired(expiresAtUtc: Date | null): boolean {
   return Boolean(expiresAtUtc && expiresAtUtc.getTime() <= Date.now());
@@ -144,13 +190,11 @@ function mapPolicyVersions(
     .filter((r) => r.status === "PUBLISHED")
     .sort((a, b) => a.version - b.version);
 
-  // Latest published whose effectiveFromUtc <= now is ACTIVE; earlier ones are SUPERSEDED.
+  // Latest published whose effectiveFromUtc <= now is ACTIVE; earlier ones are
+  // SUPERSEDED; later ones have not started yet and are SCHEDULED.
   let activeId: string | null = null;
   for (const row of publishedAsc) {
     if (row.effectiveFromUtc <= now) activeId = row.id;
-  }
-  if (!activeId && publishedAsc.length > 0) {
-    activeId = publishedAsc.at(-1)!.id;
   }
 
   const nextEffectiveById = new Map<string, string | null>();
@@ -171,7 +215,9 @@ function mapPolicyVersions(
           ? "DRAFT"
           : row.id === activeId
             ? "ACTIVE"
-            : "SUPERSEDED";
+            : row.effectiveFromUtc > now
+              ? "SCHEDULED"
+              : "SUPERSEDED";
       return {
         version: row.version,
         state,
@@ -208,16 +254,20 @@ function mapCheckpoint(
 }
 
 export const getPrimaryOffice = cache(async () => {
-  const office = await prisma.office.findFirst({ orderBy: { createdAt: "asc" } });
+  const office = await findOffice(prisma, undefined);
   if (!office) {
     throw new AppError(503, "OFFICE_NOT_CONFIGURED", "No office record has been seeded yet.", false);
   }
   return office;
 });
 
-export async function getOfficeSetup(): Promise<OfficeSetupVM & { readonly officeId: string }> {
-  const office = await getPrimaryOffice();
-  const [policyRows, checkpointRows] = await Promise.all([
+export async function getOfficeSetup(
+  officeId?: string,
+): Promise<OfficeSetupVM & { readonly officeId: string; readonly schemaBehind: boolean }> {
+  const office = officeId ? await findOffice(prisma, officeId) : await getPrimaryOffice();
+  if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
+  const [allowedNetworks, policyRows, checkpointRows] = await Promise.all([
+    readAllowedNetworks(prisma, office.id),
     prisma.attendancePolicyVersion.findMany({
       where: { officeId: office.id },
       include: { _count: { select: { sessions: true } } },
@@ -265,16 +315,21 @@ export async function getOfficeSetup(): Promise<OfficeSetupVM & { readonly offic
       radiusM: office.geofenceRadiusMeters,
       maxAccuracyM: office.maxAccuracyMeters,
       settingsVersion: office.configVersion,
-      allowedNetworks: office.allowedNetworks,
+      allowedNetworks: allowedNetworks ?? [],
     },
+    schemaBehind: allowedNetworks === null,
     activePolicy,
     policies: versions.filter((v) => v.state !== "DRAFT"),
     checkpoints: checkpointRows.map((cp) => mapCheckpoint(cp, office.timezone)),
   };
 }
 
-export async function listPolicyVersions(selectedVersion?: number): Promise<PoliciesVM & { readonly officeId: string }> {
-  const office = await getPrimaryOffice();
+export async function listPolicyVersions(
+  selectedVersion?: number,
+  officeId?: string,
+): Promise<PoliciesVM & { readonly officeId: string }> {
+  const office = officeId ? await findOffice(prisma, officeId) : await getPrimaryOffice();
+  if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
   const rows = await prisma.attendancePolicyVersion.findMany({
     where: { officeId: office.id },
     include: { _count: { select: { sessions: true } } },
@@ -293,6 +348,7 @@ export async function listPolicyVersions(selectedVersion?: number): Promise<Poli
 
   return {
     officeId: office.id,
+    timeZone: office.timezone,
     versions,
     selected,
     base,
@@ -360,12 +416,14 @@ export async function updateOfficeSettings(
   }
 
   return prisma.$transaction(async (tx) => {
-    const office = input.officeId
-      ? await tx.office.findUnique({ where: { id: input.officeId } })
-      : await tx.office.findFirst({ orderBy: { createdAt: "asc" } });
+    const office = await findOffice(tx, input.officeId);
     if (!office) {
       throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
     }
+    // The Wi-Fi list is read only when HR changes it, so a database without the
+    // column (migration not applied) still saves the radius and pin.
+    const networksBefore = allowedNetworks !== undefined ? await readAllowedNetworks(tx, office.id) : undefined;
+    if (networksBefore === null) throw schemaBehindError();
     if (
       input.expectedConfigVersion !== undefined &&
       office.configVersion !== input.expectedConfigVersion
@@ -385,6 +443,7 @@ export async function updateOfficeSettings(
         ...(allowedNetworks !== undefined ? { allowedNetworks } : {}),
         configVersion: { increment: 1 },
       },
+      select: OFFICE_SELECT,
     });
 
     await recordAuditEvent(tx, {
@@ -396,7 +455,7 @@ export async function updateOfficeSettings(
         geofenceRadiusMeters: office.geofenceRadiusMeters,
         maxAccuracyMeters: office.maxAccuracyMeters,
         timezone: office.timezone,
-        allowedNetworks: office.allowedNetworks,
+        ...(networksBefore !== undefined ? { allowedNetworks: networksBefore } : {}),
         configVersion: office.configVersion,
       },
       afterValues: {
@@ -405,7 +464,7 @@ export async function updateOfficeSettings(
         // Coordinates are never written to the audit log; only that the pin moved.
         pinMoved: !office.latitude.equals(updated.latitude) || !office.longitude.equals(updated.longitude),
         timezone: updated.timezone,
-        allowedNetworks: updated.allowedNetworks,
+        ...(allowedNetworks !== undefined ? { allowedNetworks } : {}),
         configVersion: updated.configVersion,
         summary: `Settings v${updated.configVersion}: radius ${updated.geofenceRadiusMeters}m, max accuracy ±${updated.maxAccuracyMeters}m`,
       },
@@ -424,9 +483,7 @@ export async function createPolicyDraft(input: {
   readonly correlationId: string;
 }): Promise<{ readonly policyVersionId: string; readonly version: number }> {
   return prisma.$transaction(async (tx) => {
-    const office = input.officeId
-      ? await tx.office.findUnique({ where: { id: input.officeId } })
-      : await tx.office.findFirst({ orderBy: { createdAt: "asc" } });
+    const office = await findOffice(tx, input.officeId);
     if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
 
     const existingDraft = await tx.attendancePolicyVersion.findFirst({
@@ -506,17 +563,16 @@ export async function savePolicyDraft(input: {
   readonly correlationId: string;
 }): Promise<{ readonly savedAt: string }> {
   const errors = validatePolicy(input.rules);
-  if (Object.keys(errors).length > 0) {
-    throw new AppError(400, "INVALID_POLICY", Object.values(errors)[0] ?? "Invalid policy rules.", false);
+  const [field, problem] = Object.entries(errors)[0] ?? [];
+  if (field) {
+    throw new AppError(400, "INVALID_POLICY", problem ?? "Invalid policy rules.", false, { field });
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.fromIso)) {
     throw new AppError(400, "INVALID_DATE", "Effective date must be YYYY-MM-DD.", false);
   }
 
   return prisma.$transaction(async (tx) => {
-    const office = input.officeId
-      ? await tx.office.findUnique({ where: { id: input.officeId } })
-      : await tx.office.findFirst({ orderBy: { createdAt: "asc" } });
+    const office = await findOffice(tx, input.officeId);
     if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
 
     const todayIso = officeDateIso(new Date(), office.timezone);
@@ -583,7 +639,7 @@ export async function publishPolicyVersion(
   input: PublishPolicyVersionInput,
 ): Promise<PublishPolicyVersionResult> {
   return prisma.$transaction(async (tx) => {
-    const office = await tx.office.findUnique({ where: { id: input.officeId } });
+    const office = await findOffice(tx, input.officeId);
     if (!office) throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
 
     const policy = await tx.attendancePolicyVersion.findUnique({
@@ -633,7 +689,7 @@ export async function publishPolicyVersion(
 export async function rotateCheckpointCredential(
   input: RotateCheckpointInput,
 ): Promise<RotateCheckpointResult> {
-  const qrConfig = loadQrKeyringConfig();
+  const qrConfig = requireQrConfig();
   const activeSecret = qrConfig.keyring[qrConfig.activeKid]!;
 
   const days = input.expiresInDays ?? DEFAULT_QR_EXPIRY_DAYS;
@@ -712,7 +768,7 @@ export async function issueCheckpointToken(
 } | null> {
   const checkpoint = await prisma.qrCheckpoint.findUnique({
     where: { id: checkpointId },
-    include: { office: true },
+    include: { office: { select: { name: true, timezone: true } } },
   });
   if (!checkpoint || !checkpoint.active) return null;
 
@@ -725,7 +781,7 @@ export async function issueCheckpointToken(
     };
   }
 
-  const qrConfig = loadQrKeyringConfig();
+  const qrConfig = requireQrConfig();
   const activeSecret = qrConfig.keyring[qrConfig.activeKid]!;
   const expiresAtUtc =
     checkpoint.credentialExpiresAtUtc ?? new Date(Date.now() + DEFAULT_QR_EXPIRY_DAYS * 24 * 60 * 60 * 1000);
@@ -762,9 +818,7 @@ export async function createCheckpoint(input: CreateCheckpointInput): Promise<Cr
   const expiresAtUtc = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
   return prisma.$transaction(async (tx) => {
-    const office = input.officeId
-      ? await tx.office.findUnique({ where: { id: input.officeId } })
-      : await tx.office.findFirst({ orderBy: { createdAt: "asc" } });
+    const office = await findOffice(tx, input.officeId);
     if (!office) {
       throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
     }
@@ -810,7 +864,7 @@ export async function revokeCheckpoint(input: RevokeCheckpointInput): Promise<Re
   return prisma.$transaction(async (tx) => {
     const checkpoint = await tx.qrCheckpoint.findUnique({
       where: { id: input.checkpointId },
-      include: { office: true },
+      include: { office: { select: { timezone: true } } },
     });
     if (!checkpoint) {
       throw new AppError(404, "CHECKPOINT_NOT_FOUND", "QR checkpoint not found.", false);
@@ -853,6 +907,8 @@ export async function revokeCheckpoint(input: RevokeCheckpointInput): Promise<Re
 export async function rotateAllActiveCheckpoints(
   input: RotateAllCheckpointsInput,
 ): Promise<RotateAllCheckpointsResult> {
+  // Rotating revokes every printed poster; never do it when new ones cannot be signed.
+  requireQrConfig();
   const days = input.expiresInDays ?? DEFAULT_QR_EXPIRY_DAYS;
   if (!Number.isInteger(days) || days < 1 || days > 365) {
     throw new AppError(400, "INVALID_EXPIRY", "QR expiry lifetime must be between 1 and 365 days.", false);
@@ -860,9 +916,7 @@ export async function rotateAllActiveCheckpoints(
   const expiresAtUtc = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
   return prisma.$transaction(async (tx) => {
-    const office = input.officeId
-      ? await tx.office.findUnique({ where: { id: input.officeId } })
-      : await tx.office.findFirst({ orderBy: { createdAt: "asc" } });
+    const office = await findOffice(tx, input.officeId);
     if (!office) {
       throw new AppError(404, "OFFICE_NOT_FOUND", "Office not found.", false);
     }
@@ -920,9 +974,7 @@ export async function issueAllActiveCheckpointTokens(officeId?: string): Promise
   readonly officeName: string;
   readonly items: readonly { readonly checkpoint: CheckpointVM; readonly token: string | null }[];
 }> {
-  const office = officeId
-    ? await prisma.office.findUnique({ where: { id: officeId } })
-    : await prisma.office.findFirst({ orderBy: { createdAt: "asc" } });
+  const office = await findOffice(prisma, officeId);
   if (!office) {
     throw new AppError(503, "OFFICE_NOT_CONFIGURED", "No office record has been seeded yet.", false);
   }
@@ -932,7 +984,7 @@ export async function issueAllActiveCheckpointTokens(officeId?: string): Promise
     orderBy: [{ action: "asc" }, { createdAt: "asc" }],
   });
 
-  const qrConfig = loadQrKeyringConfig();
+  const qrConfig = requireQrConfig();
   const activeSecret = qrConfig.keyring[qrConfig.activeKid]!;
   const items: { checkpoint: CheckpointVM; token: string | null }[] = [];
 

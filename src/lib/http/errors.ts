@@ -5,7 +5,9 @@
 
 import { NextResponse } from "next/server";
 
+import { isSchemaBehindError } from "@/lib/db/schema-errors";
 import { logError } from "@/lib/http/logger";
+import { QR_KEYS_NOT_SET_MESSAGE, SCHEMA_BEHIND_MESSAGE } from "@/lib/ui/setup-messages";
 
 export class AppError extends Error {
   constructor(
@@ -18,6 +20,20 @@ export class AppError extends Error {
     super(message);
     this.name = "AppError";
   }
+}
+
+export function isAppErrorCode(error: unknown, code: string): error is AppError {
+  return error instanceof AppError && error.code === code;
+}
+
+/** The database is behind the code (a migration was not applied). */
+export function schemaBehindError(): AppError {
+  return new AppError(503, "SCHEMA_BEHIND", SCHEMA_BEHIND_MESSAGE, false);
+}
+
+/** The QR signing keys are missing or unusable, so no poster can be signed. */
+export function qrKeysNotSetError(): AppError {
+  return new AppError(503, "QR_KEYS_NOT_SET", QR_KEYS_NOT_SET_MESSAGE, false);
 }
 
 export interface ErrorEnvelope {
@@ -45,6 +61,14 @@ export function jsonResponse<T>(
 }
 
 export function errorResponse(error: unknown, correlationId: string): NextResponse<ErrorEnvelope> {
+  if (isSchemaBehindError(error)) {
+    // A migration was not applied before this code deployed; say so instead of a bare 500.
+    logError("http.schema_behind", {
+      correlationId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return errorResponse(schemaBehindError(), correlationId);
+  }
   if (error instanceof AppError) {
     const body: ErrorEnvelope = {
       error: {
