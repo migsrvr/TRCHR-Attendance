@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusMark } from "@/components/ui/status-mark";
 import { AskCorrectionButton } from "@/components/views/hr/ask-correction-button";
+import { MarkScanCheckedButton } from "@/components/views/hr/mark-scan-checked-button";
 import { HR_ALLOWED, type Allowed } from "@/lib/auth/permissions";
 import { formatDayHeading, formatDuration, formatShortDate } from "@/lib/ui/format";
 import type { AttendanceDayVM, AttendanceRowVM, AttendanceVM, SessionDetailVM } from "@/lib/ui/view-models";
@@ -265,6 +266,13 @@ function SessionPanel({
                         {warning}
                       </span>
                     ))}
+                  </div>
+                ) : null}
+                {scan.checkedLabel ? (
+                  <p className="pt-0.5 text-[11px] text-muted-foreground">{scan.checkedLabel}</p>
+                ) : scan.needsHrCheck && scan.id && allow.review_scan_flags ? (
+                  <div className="pt-1">
+                    <MarkScanCheckedButton scanId={scan.id} mock={mock} />
                   </div>
                 ) : null}
               </li>

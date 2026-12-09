@@ -1,8 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { AttendanceView } from "@/components/views/hr/attendance-view";
 import { createMockAttendanceApi } from "@/lib/attendance/api";
+import { allowedFor } from "@/lib/auth/permissions";
 import { getAttendance } from "@/lib/ui/queries/hr";
 
 describe("AttendanceView", () => {
@@ -48,6 +51,44 @@ describe("AttendanceView", () => {
     expect(html).toMatch(/aria-current="true"[^>]*data-attendance-row/);
   });
 
+  it("offers Mark checked on a flagged scan to HR, not to IT", async () => {
+    const data = await getAttendance({ session: "sess-luis-oct16" });
+    const selected = data.selected!;
+    const flagged = {
+      ...data,
+      selected: {
+        ...selected,
+        scans: [{ ...selected.scans[0]!, id: "scan-1", needsHrCheck: true, securityWarnings: ["Not on office Wi-Fi"] }, ...selected.scans.slice(1)],
+      },
+    };
+    const html = renderToStaticMarkup(<AttendanceView data={flagged} mock />);
+    expect(html).toContain("Not on office Wi-Fi");
+    expect(html).toContain("Mark checked");
+
+    const itHtml = renderToStaticMarkup(<AttendanceView data={flagged} mock allow={allowedFor("IT")} />);
+    expect(itHtml).toContain("Not on office Wi-Fi");
+    expect(itHtml).not.toContain("Mark checked");
+  });
+
+  it("shows who checked a flagged scan instead of the button", async () => {
+    const data = await getAttendance({ session: "sess-luis-oct16" });
+    const selected = data.selected!;
+    const html = renderToStaticMarkup(
+      <AttendanceView
+        data={{
+          ...data,
+          selected: {
+            ...selected,
+            scans: [{ ...selected.scans[0]!, id: "scan-1", checkedLabel: "Checked by Maria, Oct 17", securityWarnings: ["Not on office Wi-Fi"] }],
+          },
+        }}
+        mock
+      />,
+    );
+    expect(html).toContain("Checked by Maria, Oct 17");
+    expect(html).not.toContain("Mark checked");
+  });
+
   it("lists revisions from an approved correction", async () => {
     const html = renderToStaticMarkup(<AttendanceView data={await getAttendance({ session: "sess-ana-oct13" })} mock />);
     expect(html).toContain("Revisions");
@@ -66,5 +107,10 @@ describe("attendance API", () => {
   it("asks an intern for a correction", async () => {
     const api = createMockAttendanceApi({ delayMs: 0 });
     expect(await api.askForCorrection("sess-luis-oct16")).toEqual({ ok: true, value: { notified: true } });
+  });
+
+  it("marks a flagged scan checked", async () => {
+    const api = createMockAttendanceApi({ delayMs: 0 });
+    expect((await api.markScanChecked("scan-1")).ok).toBe(true);
   });
 });

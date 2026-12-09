@@ -133,6 +133,7 @@ const FORBIDDEN_MESSAGE: Record<Action, string> = {
   edit_setup: "Only HR can change offices, posters, policies and departments.",
   edit_internships: "Only HR can change internship details.",
   view_photos: "Only HR can see scan photos.",
+  review_scan_flags: "Only HR can mark flagged scans as checked.",
 };
 
 const loadCachedInternByUserId = cache(async (userId: string) => {

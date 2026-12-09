@@ -15,6 +15,8 @@ export interface SaveOfficeInput {
   latitude?: number;
   longitude?: number;
   timezone?: string;
+  /** Office public addresses or ranges; sent only when changed. */
+  allowedNetworks?: string[];
 }
 
 export interface CreateCheckpointInput {
@@ -62,10 +64,18 @@ const MESSAGES: Record<string, string> = {
   CHECKPOINT_REVOKED: "That checkpoint is revoked and can't be rotated.",
   NO_ACTIVE_CHECKPOINTS: "There are no active QR checkpoints to rotate.",
   FORBIDDEN: "Only HR can change setup. Sign in with an HR account.",
+  INVALID_NETWORK: "Check the office Wi-Fi addresses: one internet address or range per line.",
 };
 
+/** Errors whose server message names what to fix, shown as the server wrote it. */
+const SERVER_WORDED = new Set(["INVALID_NETWORK"]);
+
 export function setupErrorMessage(status: number, body: unknown): string {
-  const code = (body as { error?: { code?: unknown } } | null)?.error?.code;
+  const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  const code = error?.code;
+  if (typeof code === "string" && SERVER_WORDED.has(code) && typeof error?.message === "string" && error.message) {
+    return error.message;
+  }
   if (typeof code === "string" && MESSAGES[code]) return MESSAGES[code];
   if (status === 403) return MESSAGES.FORBIDDEN!;
   return GENERIC;

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { requireApiIntern } from "@/lib/auth/session";
+import { clientIpFrom } from "@/lib/http/client-ip";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { assertRateLimit, scanRateLimiter } from "@/lib/http/rate-limit";
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
 
     const existingDeviceId = readDeviceCookie(request.headers.get("cookie"));
     const deviceId = existingDeviceId ?? randomUUID();
-    const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || undefined;
+    const clientIp = clientIpFrom(request);
 
     const body = await parseJsonBody(request, bodySchema, MAX_SCAN_BODY_BYTES);
     const outcome = await submitScan({

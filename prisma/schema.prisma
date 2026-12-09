@@ -198,6 +198,8 @@ model Office {
   longitude            Decimal  @db.Decimal(9, 6)
   geofenceRadiusMeters Int      @map("geofence_radius_meters")
   maxAccuracyMeters    Int      @map("max_accuracy_meters")
+  /// Office public IPs or ranges for the Wi-Fi check; empty means off.
+  allowedNetworks      String[] @default([]) @map("allowed_networks")
   timezone             String
   configVersion        Int      @default(1) @map("config_version")
   createdAt            DateTime @default(now()) @map("created_at")

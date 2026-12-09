@@ -40,6 +40,7 @@ import type {
   ReviewTab,
 } from "@/lib/ui/view-models";
 import { aggregateDayCredits, dateToIso, policyToUiRules } from "@/modules/attendance/credit";
+import { countFlaggedScans } from "@/modules/attendance/scan-checks";
 import { recordAuditEvent } from "@/modules/audit";
 import { buildMinimizedJevContext, JEV_CRITERIA_VERSION, JEV_MODEL_VERSION } from "@/worker/context";
 
@@ -836,11 +837,12 @@ export async function retryReviewJob(input: {
 }
 
 export async function countWaitingOnHr(): Promise<number> {
-  const [pendingCorrections, heldSessions] = await Promise.all([
+  const [pendingCorrections, heldSessions, flaggedScans] = await Promise.all([
     prisma.correctionRequest.count({ where: { status: "PENDING" } }),
     prisma.attendanceSession.count({ where: { status: "REVIEW" } }),
+    countFlaggedScans(),
   ]);
-  return pendingCorrections + heldSessions;
+  return pendingCorrections + heldSessions + flaggedScans;
 }
 
 export async function listMyCorrections(actor: ActiveInternActor): Promise<InternCorrectionsVM> {

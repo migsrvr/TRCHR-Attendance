@@ -19,6 +19,25 @@ describe("OfficeSetupView", () => {
     expect(html).toContain("whole accuracy circle sits inside the radius");
   });
 
+  it("has a labelled office network field and offers the address HR is on now", async () => {
+    const data = await getOfficeSetup();
+    const html = renderToStaticMarkup(
+      <OfficeSetupView data={{ ...data, office: { ...data.office, allowedNetworks: ["198.51.100.0/24"] }, currentIp: "203.0.113.7" }} mock />,
+    );
+    expect(html).toContain('<label for="office-networks"');
+    expect(html).toContain("198.51.100.0/24");
+    expect(html).toContain("Add this network (203.0.113.7)");
+    expect(html).toContain("saved but flagged for HR");
+  });
+
+  it("does not offer the current address when it is already listed", async () => {
+    const data = await getOfficeSetup();
+    const html = renderToStaticMarkup(
+      <OfficeSetupView data={{ ...data, office: { ...data.office, allowedNetworks: ["203.0.113.7"] }, currentIp: "203.0.113.7" }} mock />,
+    );
+    expect(html).not.toContain("Add this network");
+  });
+
   it("summarises the active policy with a link to manage versions", async () => {
     const html = renderToStaticMarkup(<OfficeSetupView data={await getOfficeSetup()} mock />);
     expect(html).toContain("09:00–18:00");

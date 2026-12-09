@@ -57,6 +57,7 @@ export const OFFICE = {
   radiusM: 60,
   maxAccuracyM: 25,
   settingsVersion: 3,
+  allowedNetworks: [] as string[],
 };
 
 export const CHECKPOINTS: CheckpointVM[] = [

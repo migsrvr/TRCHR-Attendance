@@ -33,6 +33,10 @@ export function scanRefusalLabel(status: ScanStatus, flags: unknown): string | u
 export function scanWarningLabels(flags: unknown): string[] {
   const f = asFlags(flags);
   const warnings: string[] = [];
+  if (f.offNetwork === true) warnings.push("Not on office Wi-Fi");
+  if (typeof f.triesBeforeSuccess === "number" && f.triesBeforeSuccess > 0) {
+    warnings.push(`${f.triesBeforeSuccess} refused ${f.triesBeforeSuccess === 1 ? "try" : "tries"} first`);
+  }
   if (f.sharedDeviceWarning === true) {
     warnings.push(
       typeof f.sharedWithInternName === "string"

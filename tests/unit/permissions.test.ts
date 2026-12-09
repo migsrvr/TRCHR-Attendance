@@ -14,6 +14,7 @@ describe("can", () => {
     expect(can("IT", "edit_setup")).toBe(false);
     expect(can("IT", "view_photos")).toBe(false);
     expect(can("IT", "edit_internships")).toBe(false);
+    expect(can("IT", "review_scan_flags")).toBe(false);
   });
 
   it("gives interns none of the staff actions", () => {

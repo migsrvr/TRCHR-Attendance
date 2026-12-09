@@ -15,6 +15,10 @@ describe("setup API", () => {
     expect(setupErrorMessage(409, { error: { code: "ALREADY_REVOKED" } })).toMatch(/revoked/i);
     expect(setupErrorMessage(403, null)).toMatch(/Only HR/);
     expect(setupErrorMessage(500, null)).toMatch(/connection/);
+    // A bad office network names the entry, as the server says.
+    const bad = '"03.0.113.7" is not an internet address or a range of at least /16 (IPv4) or /48 (IPv6).';
+    expect(setupErrorMessage(400, { error: { code: "INVALID_NETWORK", message: bad } })).toBe(bad);
+    expect(setupErrorMessage(400, { error: { code: "INVALID_NETWORK" } })).toMatch(/office Wi-Fi/);
   });
 
   it("creates, bulk-rotates, and revokes checkpoints in mock mode", async () => {
