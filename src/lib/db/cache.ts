@@ -13,7 +13,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
 
 import { prisma } from "@/lib/db";
-import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere } from "@/lib/db/policy-in-effect";
+import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere, workdaysOfSchedule } from "@/lib/db/policy-in-effect";
 import { policyToUiRules } from "@/modules/attendance/credit";
 
 export const OFFICE_CACHE_TAG = "trchr-office-metadata";
@@ -27,6 +27,8 @@ export interface CachedOfficeMetadata {
   readonly maxAccuracyMeters: number;
   readonly latestPolicyVersion: number | null;
   readonly latestPolicySchedule: { readonly start: string; readonly end: string };
+  /** Weekdays (0 = Sunday) of the policy in effect, Monday to Friday if there is none. */
+  readonly workdays: readonly number[];
 }
 
 export interface CachedDepartment {
@@ -70,6 +72,7 @@ async function fetchOfficeMetadata(): Promise<CachedOfficeMetadata | null> {
     maxAccuracyMeters: office.maxAccuracyMeters,
     latestPolicyVersion: latest?.version ?? null,
     latestPolicySchedule: timelineHours(latest),
+    workdays: workdaysOfSchedule(latest?.scheduleRules),
   };
 }
 

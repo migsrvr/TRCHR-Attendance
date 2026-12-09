@@ -35,10 +35,11 @@ export async function countFlaggedScans(now = new Date()): Promise<number> {
   return prisma.attendanceScan.count({ where: flaggedScanWhere(flaggedScanWindowStart(now)) });
 }
 
-/** Needs you rows for flagged scans, linking to the session drawer. */
-export async function listFlaggedScanItems(timeZone: string, now = new Date()): Promise<NeedsYouItemVM[]> {
+/** Needs you rows for flagged scans, oldest first, linking to the session drawer. `take` keeps only the oldest few. */
+export async function listFlaggedScanItems(timeZone: string, now = new Date(), take?: number): Promise<NeedsYouItemVM[]> {
   // Only the fields shown: location evidence also holds the photos.
   const scans = await prisma.attendanceScan.findMany({
+    ...(take !== undefined ? { take } : {}),
     where: flaggedScanWhere(flaggedScanWindowStart(now)),
     select: {
       id: true,
@@ -47,7 +48,7 @@ export async function listFlaggedScanItems(timeZone: string, now = new Date()): 
       validationFlags: true,
       internship: { select: { intern: { select: { name: true } } } },
     },
-    orderBy: { receivedAtUtc: "asc" },
+    orderBy: [{ receivedAtUtc: "asc" }, { id: "asc" }],
   });
   return scans.map((scan) => ({
     id: scan.id,
