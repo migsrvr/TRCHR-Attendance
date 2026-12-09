@@ -24,6 +24,7 @@ import type { TodaySummary } from "@/lib/scan/api";
 import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
+import { isOnOfficeNetwork } from "@/lib/geo/office-network";
 import { scanWarningLabels } from "@/lib/ui/scan-flags";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { REVIEW_THRESHOLD_WORKDAYS, type StatusKind } from "@/lib/ui/status";
@@ -58,6 +59,7 @@ import {
   verifyScanPhotoEvidence,
   type ScanPhotoEvidence,
 } from "@/modules/attendance/security";
+import { listFlaggedScanItems } from "@/modules/attendance/scan-checks";
 import { recordAuditEvent } from "@/modules/audit";
 
 export interface CreateScanIntentInput {
@@ -780,6 +782,30 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
           }
         }
 
+        // 4. Office Wi-Fi: saved either way, flagged for HR when the address is elsewhere.
+        const offNetwork = isOnOfficeNetwork(input.clientIp, office.allowedNetworks) === false;
+
+        // 5. Refused tries earlier this office day, since the last accepted scan.
+        const lastAccepted = await tx.attendanceScan.findFirst({
+          where: { internshipId: internship.id, validationStatus: "ACCEPTED" },
+          orderBy: { receivedAtUtc: "desc" },
+          select: { receivedAtUtc: true },
+        });
+        const dayAgo = new Date(serverNow.getTime() - 24 * 60 * 60 * 1000);
+        const triesFrom = lastAccepted && lastAccepted.receivedAtUtc > dayAgo ? lastAccepted.receivedAtUtc : dayAgo;
+        const refusedTries = (
+          await tx.attendanceScan.findMany({
+            where: {
+              internshipId: internship.id,
+              validationStatus: { in: ["REJECTED", "UNCERTAIN"] },
+              receivedAtUtc: { gt: triesFrom },
+            },
+            select: { receivedAtUtc: true },
+          })
+        ).filter((s) => officeDateIso(s.receivedAtUtc, office.timezone) === todayIso).length;
+
+        const needsHrCheck =
+          offNetwork || refusedTries > 0 || sharedDeviceWarning || gpsIntegrity.warnings.length > 0;
         const validationFlags: Prisma.InputJsonObject = {
           ...(crossMidnight ? { crossMidnight: true } : {}),
           ...(input.photoEvidence ? { photoVerified: true } : {}),
@@ -790,6 +816,9 @@ export async function submitScan(input: SubmitScanInput): Promise<SubmitScanHttp
                 ...(sharedWithInternName ? { sharedWithInternName } : {}),
               }
             : {}),
+          ...(offNetwork ? { offNetwork: true } : {}),
+          ...(refusedTries > 0 ? { triesBeforeSuccess: refusedTries } : {}),
+          ...(needsHrCheck ? { needsHrCheck: true } : {}),
         };
 
         await tx.attendanceScan.create({
@@ -1218,7 +1247,7 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
   const nowClock = formatClock(now, timeZone);
   const todayDate = new Date(`${todayIso}T00:00:00Z`);
 
-  const [activeInternships, todaySessions, missingClockOuts, pendingCorrections, heldSessions, todayScans] =
+  const [activeInternships, todaySessions, missingClockOuts, pendingCorrections, heldSessions, todayScans, flaggedScanItems] =
     await Promise.all([
       prisma.internship.findMany({
         where: { status: "ACTIVE", intern: { status: "ACTIVE" } },
@@ -1268,6 +1297,7 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
           receivedAtUtc: { gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
         },
       }),
+      listFlaggedScanItems(timeZone, now),
     ]);
 
   const needsYou: NeedsYouItemVM[] = [
@@ -1306,6 +1336,7 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
         ageDays,
       };
     }),
+    ...flaggedScanItems,
   ].sort((a, b) => b.ageDays - a.ageDays);
 
   const officeToday: OfficeTodayItemVM[] = todaySessions.slice(0, 8).map((s) => ({
@@ -1577,7 +1608,24 @@ export async function listSessionsByDay(filters: {
     const first = daySessions[0]!;
     const closed = row.sessions.filter((s) => s.end);
 
+    const checkerIds = [
+      ...new Set(
+        detailScans
+          .map((s) => (s.validationFlags as { hrCheckedById?: unknown } | null)?.hrCheckedById)
+          .filter((v): v is string => typeof v === "string"),
+      ),
+    ];
+    const checkers = new Map(
+      (checkerIds.length > 0
+        ? await prisma.user.findMany({ where: { id: { in: checkerIds } }, select: { id: true, name: true } })
+        : []
+      ).map((u) => [u.id, u.name]),
+    );
+
     const scansVm: SessionScanVM[] = detailScans.map((scan) => {
+      const flags = (scan.validationFlags ?? {}) as { needsHrCheck?: unknown; hrCheckedById?: unknown; hrCheckedAtUtc?: unknown };
+      const checkedAt = typeof flags.hrCheckedAtUtc === "string" ? new Date(flags.hrCheckedAtUtc) : null;
+      const checkedBy = typeof flags.hrCheckedById === "string" ? (checkers.get(flags.hrCheckedById) ?? "HR") : null;
       const ev = scan.locationEvidence as {
         distanceMeters?: number;
         selfieDataUrl?: string;
@@ -1599,6 +1647,11 @@ export async function listSessionsByDay(filters: {
         wallPosterDataUrl: ev?.wallPosterDataUrl ? `/api/v1/hr/scans/${scan.id}/photo?kind=wall` : undefined,
         photoSha256: ev?.selfieSha256,
         securityWarnings: securityWarnings.length > 0 ? securityWarnings : undefined,
+        id: scan.id,
+        ...(scan.validationStatus === "ACCEPTED" && flags.needsHrCheck === true ? { needsHrCheck: true } : {}),
+        ...(checkedAt && checkedBy
+          ? { checkedLabel: `Checked by ${checkedBy}, ${formatShortDate(officeDateIso(checkedAt, timeZone))}` }
+          : {}),
       };
     });
 

@@ -16,6 +16,7 @@ const SUBJECT: Record<NeedsYouItemVM["subject"], string> = {
   correction: "correction for",
   "missing-day": "missing day",
   session: "session on",
+  scan: "flagged scan on",
 };
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;

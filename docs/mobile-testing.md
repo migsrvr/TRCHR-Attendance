@@ -104,6 +104,16 @@ Use a test intern and the printed posters. Before you start, open Setup and chec
 - [ ] A rotated poster (Setup → rotate) scanned from the old print: "This code is no longer valid".
 
 The server trusts the location the phone reports, so a fake-GPS app can still pass from anywhere. HR checking the selfie is the real check (see `known-issues.md`).
+
+### Office Wi-Fi check
+
+Set it up from the office: Setup → Office and QR → **Add this network**, then **Save location**. If the office has more than one internet line, add each (or ask IT for the range).
+
+- [ ] On the office Wi-Fi: Time in saves, and nothing shows in Needs you.
+- [ ] Wi-Fi off (mobile data) at the poster: Time in still saves, and Overview → Needs you shows "flagged scan" with "Not on office Wi-Fi".
+- [ ] Open it, press **Mark checked**: it leaves Needs you and the scan shows who checked it.
+- [ ] Two refused tries, then a good one: Needs you shows "2 refused tries first".
+- [ ] Signed in as IT: the flag shows, but there is no Mark checked button.
 - [ ] HR sees both photos and the distance on the record.
 - [ ] `/privacy` opens without signing in.
 

@@ -5,7 +5,7 @@ import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { adminRateLimiter, assertRateLimit } from "@/lib/http/rate-limit";
 import { OFFICE_ACCURACY_LIMITS, OFFICE_RADIUS_LIMITS } from "@/lib/ui/office-limits";
-import { updateOfficeSettings } from "@/modules/offices";
+import { MAX_OFFICE_NETWORKS, updateOfficeSettings } from "@/modules/offices";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +17,7 @@ const bodySchema = z
     latitude: z.number().finite().min(-90).max(90).optional(),
     longitude: z.number().finite().min(-180).max(180).optional(),
     timezone: z.string().min(3).max(80).optional(),
+    allowedNetworks: z.array(z.string().max(64)).max(MAX_OFFICE_NETWORKS).optional(),
     name: z.string().min(2).max(120).optional(),
   })
   .strict();
@@ -43,6 +44,7 @@ export async function PATCH(
       longitude: body.longitude,
       timezone: body.timezone,
       name: body.name,
+      allowedNetworks: body.allowedNetworks,
       correlationId,
     });
     return jsonResponse(result, 200, { "X-Correlation-Id": correlationId });

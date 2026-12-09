@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { auth } from "@/lib/auth";
 import { isStaff } from "@/lib/auth/permissions";
+import { clientIpFrom } from "@/lib/http/client-ip";
 import { errorResponse, jsonResponse } from "@/lib/http/errors";
 import { assertSameOrigin, getCorrelationId, parseJsonBody } from "@/lib/http/guard";
 import { logWarn } from "@/lib/http/logger";
@@ -25,7 +26,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const correlationId = getCorrelationId(request);
   try {
     assertSameOrigin(request);
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const ip = clientIpFrom(request) ?? "local";
     assertRateLimit(authRateLimiter, `setup-password:${ip}`);
 
     const body = await parseJsonBody(request, bodySchema);

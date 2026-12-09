@@ -67,7 +67,7 @@ export function OfficeSetupView({
           />
           {/* A disabled fieldset keeps the values readable but unchangeable for IT. */}
           <fieldset disabled={!canEdit} className="contents">
-            <OfficeSettingsForm office={data.office} mock={mock} />
+            <OfficeSettingsForm office={data.office} currentIp={data.currentIp} mock={mock} />
           </fieldset>
         </Card>
 

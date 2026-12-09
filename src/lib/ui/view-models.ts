@@ -153,7 +153,7 @@ export interface NeedsYouItemVM {
   id: string;
   href: string;
   internName: string;
-  subject: "correction" | "missing-day" | "session";
+  subject: "correction" | "missing-day" | "session" | "scan";
   /** The office day the item is about. */
   dateIso: string;
   /** Reason and proposal, e.g. "Missed clock-out · proposes Time out 18:05". */
@@ -431,6 +431,8 @@ export interface AttendanceDayVM {
 }
 
 export interface SessionScanVM {
+  /** Set for real scans; HR uses it to mark a flagged scan checked. */
+  id?: string;
   action: "IN" | "OUT";
   /** Office-local "HH:MM:SS". */
   time: string;
@@ -448,6 +450,10 @@ export interface SessionScanVM {
   photoSha256?: string;
   /** Any buddy-punching or GPS anomaly warnings flagged for HR review. */
   securityWarnings?: string[];
+  /** Flagged and waiting in Needs you until HR marks it checked. */
+  needsHrCheck?: boolean;
+  /** "Checked by Maria, Oct 17" once HR has looked at it. */
+  checkedLabel?: string;
 }
 
 export interface SessionDetailVM {
@@ -570,7 +576,11 @@ export interface OfficeSetupVM {
     radiusM: number;
     maxAccuracyM: number;
     settingsVersion: number;
+    /** Office public addresses or ranges for the Wi-Fi check; empty means off. */
+    allowedNetworks: string[];
   };
+  /** The address HR is on right now, offered as "Add this network". */
+  currentIp?: string;
   activePolicy: PolicyVersionVM;
   policies: PolicyVersionVM[];
   checkpoints: CheckpointVM[];

@@ -38,6 +38,14 @@ describe("scanWarningLabels", () => {
     expect(scanWarningLabels({ sharedDeviceWarning: true })).toEqual(["Shared device detected (<12h)"]);
   });
 
+  it("names the office Wi-Fi and refused-tries flags", () => {
+    expect(scanWarningLabels({ offNetwork: true, triesBeforeSuccess: 2 })).toEqual([
+      "Not on office Wi-Fi",
+      "2 refused tries first",
+    ]);
+    expect(scanWarningLabels({ triesBeforeSuccess: 1 })).toEqual(["1 refused try first"]);
+  });
+
   it("is empty when there is nothing to flag", () => {
     expect(scanWarningLabels(null)).toEqual([]);
     expect(scanWarningLabels({ photoVerified: true })).toEqual([]);

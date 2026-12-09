@@ -38,6 +38,7 @@ const EXPECTED: Record<string, Partial<Record<"GET" | "POST" | "PATCH" | "DELETE
   "api/v1/hr/offices/[id]/policies/[version]": { PATCH: "edit_setup" },
   "api/v1/hr/offices/[id]/policies/[version]/publish": { POST: "edit_setup" },
   "api/v1/hr/reports/dtr": { GET: "view_hr" },
+  "api/v1/hr/scans/[id]/checked": { POST: "review_scan_flags" },
   "api/v1/hr/scans/[id]/photo": { GET: "view_photos" },
   "api/v1/hr/sessions/[id]/correction-request": { POST: "review_corrections" },
   "api/v1/hr/users": { GET: "view_hr", POST: "manage_accounts" },
