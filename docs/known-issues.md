@@ -141,7 +141,7 @@ Last updated: 2026-12-09.
 - **What the phone sends is a claim, not proof.** Location, its timestamp and the photo checks are all reported by the phone. Treat them as help for honest phones; anything meant to stop cheating needs something the phone cannot fake.
 - **Read a row again after taking the lock.** A value read before `FOR UPDATE` may be out of date once the lock is held (the scan intent race).
 - **One source of truth for rules shared by screen and server.** Password lengths live only in `src/lib/ui/password.ts`.
-- **Never report an unknown server error as a connection problem.** "network" in `src/lib/auth/client-api.ts` means no reply arrived.
+- **Never report an unknown server error as a connection problem.** Client requests go through `src/lib/http/client-fetch.ts`: "network" there means no reply arrived, a timeout is its own message, and any reply gets a server message with a reference. Do not add another `fetch` wrapper.
 - **Sample-data tests do not exercise the real routes.** `npm run test:e2e` uses mock APIs. Anything touching auth, scanning or the database needs a test in `tests/e2e-real/` (`npm run test:e2e:real`).
 - **Prisma loads `.env`.** Integration tests must override every value they rely on (for example clear `QR_SIGNING_KEYS_JSON`), or the developer's keyring wins.
 - **The database exclusion constraint ignores open sessions.** Overlap checks involving an open session must be done in code, and only for the same date.

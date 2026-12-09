@@ -2,44 +2,33 @@
  * Client-side attendance actions for HR (harmonized under /api/v1/hr/sessions/*).
  */
 
-export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
+import { sendJson, type ApiResult } from "@/lib/http/client-fetch";
+
+export type { ApiResult };
 
 export interface AttendanceApi {
   askForCorrection(sessionId: string): Promise<ApiResult<{ notified: true }>>;
   markScanChecked(scanId: string): Promise<ApiResult<{ checked: true }>>;
 }
 
-const GENERIC = "Couldn't send. Check your connection and try again.";
+const MAIL_FAILED = "The email couldn't be sent. Check the company mail settings, then try again.";
+const ALREADY_CHECKED = "Already checked. Reload to see who checked it.";
 
 export function createHttpAttendanceApi(base = "/api/v1/hr"): AttendanceApi {
   return {
     async askForCorrection(sessionId) {
-      try {
-        const response = await fetch(`${base}/sessions/${encodeURIComponent(sessionId)}/correction-request`, {
-          method: "POST",
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-        if (response.ok) return { ok: true, value: { notified: true } };
-        return { ok: false, message: response.status === 502 ? "The email couldn't be sent. Check the company mail settings, then try again." : GENERIC };
-      } catch {
-        return { ok: false, message: GENERIC };
-      }
+      const result = await sendJson(`${base}/sessions/${encodeURIComponent(sessionId)}/correction-request`, {
+        method: "POST",
+        known: (status) => (status === 502 ? MAIL_FAILED : undefined),
+      });
+      return result.ok ? { ok: true, value: { notified: true } } : result;
     },
     async markScanChecked(scanId) {
-      let response: Response;
-      try {
-        response = await fetch(`${base}/scans/${encodeURIComponent(scanId)}/checked`, {
-          method: "POST",
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-      } catch {
-        return { ok: false, message: GENERIC };
-      }
-      if (response.ok) return { ok: true, value: { checked: true } };
-      if (response.status === 409) return { ok: false, message: "Already checked. Reload to see who checked it." };
-      return { ok: false, message: "Couldn't save. Try again; if it keeps failing, tell IT." };
+      const result = await sendJson(`${base}/scans/${encodeURIComponent(scanId)}/checked`, {
+        method: "POST",
+        known: (status) => (status === 409 ? ALREADY_CHECKED : undefined),
+      });
+      return result.ok ? { ok: true, value: { checked: true } } : result;
     },
   };
 }

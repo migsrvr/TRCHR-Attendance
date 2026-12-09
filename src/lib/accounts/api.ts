@@ -2,7 +2,10 @@
  * Client-side accounts API for HR (harmonized under /api/v1/hr/interns/*).
  */
 
+import { sendJson, serverErrorMessage, type ApiResult } from "@/lib/http/client-fetch";
 import { newId } from "@/lib/ui/id";
+
+export type { ApiResult };
 
 export interface CreateInternRequest {
   clientRequestId: string;
@@ -25,8 +28,6 @@ export interface UpdateInternRequest {
   email?: string;
 }
 
-export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
-
 export interface AccountsApi {
   createIntern(request: CreateInternRequest): Promise<ApiResult<{ id: string; emailSent?: boolean }>>;
   updateIntern(
@@ -39,8 +40,6 @@ export interface AccountsApi {
   /** Deletes the intern and all their records; `confirmName` must match their name. */
   deleteIntern(internId: string, confirmName: string): Promise<ApiResult<{ name: string }>>;
 }
-
-const GENERIC = "Couldn't save. Check your connection and try again.";
 
 const MESSAGES: Record<string, string> = {
   EMAIL_TAKEN: "That email already has an account. Search the directory for it instead.",
@@ -55,30 +54,22 @@ const MESSAGES: Record<string, string> = {
   DELETE_TIMED_OUT: "Deleting took too long and nothing was removed. Try again.",
 };
 
-export function accountErrorMessage(status: number, body: unknown): string {
+function knownAccountError(status: number, body: unknown): string | undefined {
   const error =
     typeof body === "object" && body !== null ? (body as { error?: { code?: unknown } }).error : undefined;
   const code = typeof error?.code === "string" ? error.code : undefined;
   if (code && MESSAGES[code]) return MESSAGES[code];
   if (status === 401) return MESSAGES.UNAUTHENTICATED!;
   if (status === 403) return MESSAGES.FORBIDDEN!;
-  return GENERIC;
+  return undefined;
 }
 
-async function send<T>(url: string, body: unknown, method: "POST" | "PATCH" | "DELETE" = "POST"): Promise<ApiResult<T>> {
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      body: JSON.stringify(body),
-    });
-    const json: unknown = await response.json().catch(() => null);
-    return response.ok ? { ok: true, value: json as T } : { ok: false, message: accountErrorMessage(response.status, json) };
-  } catch {
-    return { ok: false, message: GENERIC };
-  }
+export function accountErrorMessage(status: number, body: unknown): string {
+  return knownAccountError(status, body) ?? serverErrorMessage(status, body);
+}
+
+function send<T>(url: string, body: unknown, method: "POST" | "PATCH" | "DELETE" = "POST"): Promise<ApiResult<T>> {
+  return sendJson<T>(url, { method, body, known: knownAccountError });
 }
 
 export function createHttpAccountsApi(base = "/api/v1/hr"): AccountsApi {

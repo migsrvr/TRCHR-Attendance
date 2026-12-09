@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createHttpAuthApi, createMockAuthApi, mapAuthError } from "@/lib/auth/client-api";
+import {
+  createHttpAuthApi,
+  createMockAuthApi,
+  mapAuthError,
+  setPasswordFailureMessage,
+  signInFailureMessage,
+} from "@/lib/auth/client-api";
+import { CLIENT_MESSAGES, REQUEST_TIMEOUT_MS } from "@/lib/http/client-fetch";
 
 describe("mapAuthError", () => {
   it("maps Better Auth error codes", () => {
@@ -10,14 +17,14 @@ describe("mapAuthError", () => {
     expect(mapAuthError(403, { code: "ACCOUNT_DISABLED" })).toBe("disabled");
   });
 
-  it("leaves VALIDATION_ERROR to the set-password flow, so sign-in is unchanged", () => {
-    expect(mapAuthError(400, { error: { code: "VALIDATION_ERROR" } })).toBe("network");
+  it("treats VALIDATION_ERROR as a server reply; the set-password flow maps it to weak", () => {
+    expect(mapAuthError(400, { error: { code: "VALIDATION_ERROR" } })).toBe("server");
   });
 
   it("falls back on the status", () => {
     expect(mapAuthError(429, null)).toBe("rate-limited");
     expect(mapAuthError(401, null)).toBe("invalid");
-    expect(mapAuthError(500, "boom")).toBe("network");
+    expect(mapAuthError(500, "boom")).toBe("server");
   });
 });
 
@@ -109,5 +116,60 @@ describe("createHttpAuthApi setPassword", () => {
   it("reports the connection only when no reply arrives", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     await expect(createHttpAuthApi().setPassword(input)).resolves.toEqual({ ok: false, reason: "network" });
+  });
+});
+
+describe("createHttpAuthApi signIn", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const input = { email: "ana@school.edu.ph", password: "leasing2026", rememberMe: true };
+
+  it("reports a server problem, not the connection, when the server answers with a 500", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: "INTERNAL" }), { status: 500 })));
+    await expect(createHttpAuthApi().signIn(input)).resolves.toEqual({ ok: false, reason: "server" });
+  });
+
+  it("reports the connection only when no reply arrives", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(createHttpAuthApi().signIn(input)).resolves.toEqual({ ok: false, reason: "network" });
+  });
+
+  it("stops waiting after the request time limit", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+          }),
+      ),
+    );
+    const pending = createHttpAuthApi().signIn(input);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    await expect(pending).resolves.toEqual({ ok: false, reason: "timeout" });
+  });
+});
+
+describe("auth failure messages", () => {
+  it("never blames the connection for a server error", () => {
+    expect(signInFailureMessage("server")).not.toMatch(/connection/);
+    expect(setPasswordFailureMessage("server")).not.toMatch(/connection/);
+  });
+
+  it("uses the shared wording for no reply and a timeout", () => {
+    expect(signInFailureMessage("network")).toBe(CLIENT_MESSAGES.network);
+    expect(signInFailureMessage("timeout")).toBe(CLIENT_MESSAGES.timeout);
+    expect(setPasswordFailureMessage("network")).toBe(CLIENT_MESSAGES.network);
+    expect(setPasswordFailureMessage("timeout")).toBe(CLIENT_MESSAGES.timeout);
+  });
+
+  it("keeps the other reasons' wording", () => {
+    expect(signInFailureMessage("invalid")).toBe("That email and password don't match. Check both and try again.");
+    expect(setPasswordFailureMessage("rate-limited")).toBe("Too many tries. Wait a minute, then try again.");
+    expect(setPasswordFailureMessage("privacy")).toBe("The privacy notice changed. Reload this page, then try again.");
   });
 });

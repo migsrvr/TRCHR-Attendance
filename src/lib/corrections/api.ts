@@ -7,6 +7,7 @@
  * resend after a dropped connection return the same request.
  */
 
+import { CLIENT_MESSAGES, sendJson, serverErrorMessage, type ApiResult } from "@/lib/http/client-fetch";
 import type { CorrectionReason } from "@/lib/ui/correction-form";
 import { newId } from "@/lib/ui/id";
 
@@ -31,14 +32,12 @@ export interface PostedComment {
   createdAtUtc: string;
 }
 
-export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
+export type { ApiResult };
 
 export interface CorrectionsApi {
   create(request: CreateCorrectionRequest, signal?: AbortSignal): Promise<ApiResult<CreatedCorrection>>;
   reply(correctionId: string, message: string, signal?: AbortSignal): Promise<ApiResult<PostedComment>>;
 }
-
-const GENERIC = "Couldn't send. Check your connection and try again.";
 
 const MESSAGES: Record<string, string> = {
   OPEN_REQUEST_EXISTS: "You already have an open request for this day. Add details to it instead.",
@@ -50,32 +49,21 @@ const MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "You've been signed out. Sign in again, then send it again.",
 };
 
-export function correctionErrorMessage(status: number, body: unknown): string {
+function knownCorrectionError(status: number, body: unknown): string | undefined {
   const error =
     typeof body === "object" && body !== null ? (body as { error?: { code?: unknown } }).error : undefined;
   const code = typeof error?.code === "string" ? error.code : undefined;
   if (code && MESSAGES[code]) return MESSAGES[code];
   if (status === 401) return MESSAGES.UNAUTHENTICATED!;
-  return GENERIC;
+  return undefined;
 }
 
-async function send<T>(url: string, body: unknown, signal?: AbortSignal): Promise<ApiResult<T>> {
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      body: JSON.stringify(body),
-      signal,
-    });
-    const json: unknown = await response.json().catch(() => null);
-    return response.ok
-      ? { ok: true, value: json as T }
-      : { ok: false, message: correctionErrorMessage(response.status, json) };
-  } catch {
-    return { ok: false, message: GENERIC };
-  }
+export function correctionErrorMessage(status: number, body: unknown): string {
+  return knownCorrectionError(status, body) ?? serverErrorMessage(status, body);
+}
+
+function send<T>(url: string, body: unknown, signal?: AbortSignal): Promise<ApiResult<T>> {
+  return sendJson<T>(url, { method: "POST", body, signal, known: knownCorrectionError });
 }
 
 export function createHttpCorrectionsApi(base = "/api/v1"): CorrectionsApi {
@@ -95,7 +83,7 @@ export function createMockCorrectionsApi(options: { delayMs?: number; fail?: boo
   return {
     async create(request) {
       await wait();
-      if (fail) return { ok: false, message: GENERIC };
+      if (fail) return { ok: false, message: CLIENT_MESSAGES.network };
       const existing = created.get(request.clientRequestId);
       if (existing) return { ok: true, value: existing };
       const value: CreatedCorrection = { id: newId(), status: "PENDING" };
@@ -104,7 +92,7 @@ export function createMockCorrectionsApi(options: { delayMs?: number; fail?: boo
     },
     async reply() {
       await wait();
-      if (fail) return { ok: false, message: GENERIC };
+      if (fail) return { ok: false, message: CLIENT_MESSAGES.network };
       return { ok: true, value: { id: newId(), createdAtUtc: new Date().toISOString() } };
     },
   };

@@ -6,6 +6,7 @@
  * and Prisma-aligned decision ("APPROVE" | "REJECT" | "NEEDS_INFO").
  */
 
+import { failureMessage, requestJson, sendJson, serverErrorMessage } from "@/lib/http/client-fetch";
 import { newId } from "@/lib/ui/id";
 import type { ReviewDecision } from "@/lib/ui/review-decision";
 
@@ -31,8 +32,6 @@ export interface ReviewsApi {
   retryJev(correctionId: string): Promise<{ ok: true } | { ok: false; message: string }>;
 }
 
-const GENERIC = "Couldn't save the decision. Check your connection and try again.";
-
 const MESSAGES: Record<string, string> = {
   REQUEST_CHANGED: "This request changed while you were reading it. Refresh to see the latest before you decide.",
   REQUEST_FINALIZED: "Someone already decided this request. Refresh to see the decision.",
@@ -43,14 +42,18 @@ const MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "You've been signed out. Sign in again, then decide again.",
 };
 
-export function reviewErrorMessage(status: number, body: unknown): string {
+function knownReviewError(status: number, body: unknown): string | undefined {
   const error =
     typeof body === "object" && body !== null ? (body as { error?: { code?: unknown } }).error : undefined;
   const code = typeof error?.code === "string" ? error.code : undefined;
   if (code && MESSAGES[code]) return MESSAGES[code];
   if (status === 401) return MESSAGES.UNAUTHENTICATED!;
   if (status === 403) return MESSAGES.FORBIDDEN!;
-  return GENERIC;
+  return undefined;
+}
+
+export function reviewErrorMessage(status: number, body: unknown): string {
+  return knownReviewError(status, body) ?? serverErrorMessage(status, body);
 }
 
 const STATUS: Record<ReviewDecision, Decided["status"]> = {
@@ -68,43 +71,29 @@ const WIRE_DECISION: Record<ReviewDecision, "APPROVE" | "REJECT" | "NEEDS_INFO">
 export function createHttpReviewsApi(base = "/api/v1/hr"): ReviewsApi {
   return {
     async decide({ correctionId, version, operationKey, expectedSessionVersion, expectedAttendanceVersion, decision, note }) {
-      try {
-        const response = await fetch(`${base}/corrections/${encodeURIComponent(correctionId)}/reviews`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-          body: JSON.stringify({
-            operationKey: operationKey ?? newId(),
-            decision: WIRE_DECISION[decision],
-            note,
-            expectedRequestVersion: version,
-            ...(expectedSessionVersion !== undefined ? { expectedSessionVersion } : {}),
-            ...(expectedAttendanceVersion !== undefined ? { expectedAttendanceVersion } : {}),
-          }),
-        });
-        const json: unknown = await response.json().catch(() => null);
-        if (response.ok) return { ok: true, value: json as Decided };
-        const code = (json as { error?: { code?: string } } | null)?.error?.code;
-        return { ok: false, conflict: code === "REQUEST_CHANGED", message: reviewErrorMessage(response.status, json) };
-      } catch {
-        return { ok: false, conflict: false, message: GENERIC };
-      }
+      const outcome = await requestJson<Decided>(`${base}/corrections/${encodeURIComponent(correctionId)}/reviews`, {
+        method: "POST",
+        body: {
+          operationKey: operationKey ?? newId(),
+          decision: WIRE_DECISION[decision],
+          note,
+          expectedRequestVersion: version,
+          ...(expectedSessionVersion !== undefined ? { expectedSessionVersion } : {}),
+          ...(expectedAttendanceVersion !== undefined ? { expectedAttendanceVersion } : {}),
+        },
+      });
+      if (outcome.kind === "ok") return { ok: true, value: outcome.value };
+      const code =
+        outcome.kind === "error" ? (outcome.body as { error?: { code?: string } } | null)?.error?.code : undefined;
+      return { ok: false, conflict: code === "REQUEST_CHANGED", message: failureMessage(outcome, knownReviewError) };
     },
 
     async retryJev(correctionId) {
-      try {
-        const response = await fetch(`${base}/corrections/${encodeURIComponent(correctionId)}/jev-retry`, {
-          method: "POST",
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-        if (response.ok) return { ok: true };
-        const json: unknown = await response.json().catch(() => null);
-        return { ok: false, message: reviewErrorMessage(response.status, json) };
-      } catch {
-        return { ok: false, message: GENERIC };
-      }
+      const result = await sendJson(`${base}/corrections/${encodeURIComponent(correctionId)}/jev-retry`, {
+        method: "POST",
+        known: knownReviewError,
+      });
+      return result.ok ? { ok: true } : result;
     },
   };
 }
