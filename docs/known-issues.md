@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-07.
+Last updated: 2026-12-09.
 
 ## Open bugs
 
@@ -24,6 +24,12 @@ Last updated: 2026-12-07.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `perf/indexes`: indexes for queries that read whole tables
+- Several common queries had no index to start from, so PostgreSQL read the whole table: sessions by date or waiting for HR (`status = 'REVIEW'`, overview and reports), scans in a time window (overview count, flagged scans), the audit log sorted newest first, and the child lookups run when an intern is deleted (scans, revisions, HR reviews and comments by parent, scan intents by internship, audit rows by person).
+- New migration `0004_query_indexes` adds: `attendance_session(attendance_date)`, a partial `attendance_session(attendance_date) WHERE status = 'REVIEW'`, `attendance_scan(received_at_utc)`, `attendance_scan(session_id)`, `audit_event(occurred_at_utc DESC, id DESC)`, `audit_event(actor_id)`, `attendance_revision(session_id)`, `hr_review(correction_request_id)`, `correction_comment(correction_request_id, created_at_utc)` and `scan_intent(internship_id)`. **Apply it to production before merging** (after `0003_office_networks`).
+- All but the partial index are also in `schema.prisma` (`@@index` with the same name). Prisma 6 cannot describe a partial index, so `attendance_session_review_attendance_date_idx` lives only in the SQL, like the partial indexes in `0001_init_constraints`. Prisma 6 skips partial indexes when comparing, so `prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma` stays empty. Do not drop it.
+- Checked with `EXPLAIN`: the REVIEW count and the audit page use the new indexes.
 
 ### `feat/office-network-check`: office Wi-Fi check, flagged scans for HR
 - New migration `0003_office_networks` (`office.allowed_networks`, empty by default, so nothing changes until HR sets it). **Apply it to production before merging.**
