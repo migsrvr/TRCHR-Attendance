@@ -124,6 +124,20 @@ describe("InternProfileView", () => {
     expect(html).toContain("48 m · ±31 m");
   });
 
+  it("calls them refused scans in the stats too", async () => {
+    const html = renderToStaticMarkup(<InternProfileView data={(await getInternProfile("ana-reyes"))!} mock />);
+    expect(html).not.toContain("Rejected scans");
+    expect(html.match(/Refused scans/g)?.length).toBe(2);
+  });
+
+  it("says how much pending corrections could add", async () => {
+    const data = (await getInternProfile("ana-reyes"))!;
+    const html = renderToStaticMarkup(
+      <InternProfileView data={{ ...data, hours: { ...data.hours, pendingCorrections: 1, pendingCreditMinutes: 420 } }} mock />,
+    );
+    expect(html).toContain("1 pending correction could add 7h 00m");
+  });
+
   it("works for an intern without detailed records", async () => {
     const html = renderToStaticMarkup(<InternProfileView data={(await getInternProfile("bea-santos"))!} mock />);
     expect(html).toContain("Bea Santos");

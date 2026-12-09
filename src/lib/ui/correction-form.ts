@@ -43,6 +43,14 @@ export function describeProposal(proposal: { timeIn?: string; timeOut?: string }
   return approved ? `${label} set to ${value}` : `You proposed ${label} ${value}`;
 }
 
+/** HR's one-line summary: "Proposes 09:00–17:00", or "Proposes Time out 17:00" when only one time changes. */
+export function hrProposalLabel(proposal: { timeIn?: string; timeOut?: string }): string {
+  if (proposal.timeIn && proposal.timeOut) return `Proposes ${proposal.timeIn}–${proposal.timeOut}`;
+  if (proposal.timeOut) return `Proposes Time out ${proposal.timeOut}`;
+  if (proposal.timeIn) return `Proposes Time in ${proposal.timeIn}`;
+  return "Correction request";
+}
+
 /** Office-local "HH:MM" times recorded that day, or null if there were no scans. */
 export interface RecordedDay {
   timeIn: string | null;

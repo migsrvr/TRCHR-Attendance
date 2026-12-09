@@ -21,9 +21,13 @@ import { sendCorrectionRequestedEmail } from "@/lib/mail";
 import { loadQrKeyringConfig } from "@/lib/qr/signer";
 import { QrVerificationError, verifyQrCredential } from "@/lib/qr/verifier";
 import type { TodaySummary } from "@/lib/scan/api";
+import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere } from "@/lib/db/policy-in-effect";
 import { getOfficeWorkdays } from "@/lib/db/workdays";
-import { workdaysBetween } from "@/lib/ui/dtr";
+import { pageLimit } from "@/lib/http/page-limit";
+import { hrProposalLabel } from "@/lib/ui/correction-form";
+import { workdaysBetween, workdaysSoFar } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
+import { behindPaceRows, finishingSoonRows, paceDeltaMinutes } from "@/lib/ui/hours";
 import { isOnOfficeNetwork } from "@/lib/geo/office-network";
 import { scanWarningLabels } from "@/lib/ui/scan-flags";
 import type { ScanContext } from "@/lib/ui/queries/intern";
@@ -955,7 +959,7 @@ export async function getMeAttendance(
   actor: ActiveInternActor,
   filters: { readonly from?: string; readonly to?: string; readonly cursor?: string; readonly limit?: number },
 ) {
-  const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200);
+  const limit = pageLimit(filters.limit);
   const where: Prisma.AttendanceSessionWhereInput = {
     internshipId: actor.internship.id,
     ...(filters.from || filters.to
@@ -1012,15 +1016,25 @@ export async function getMeAttendance(
 export async function getScanContextData(actor: ActiveInternActor): Promise<ScanContext> {
   const timeZone = actor.internship.timeZone;
   const todayIso = officeDateIso(new Date(), timeZone);
-  const openSession = await prisma.attendanceSession.findFirst({
-    where: {
-      internshipId: actor.internship.id,
-      effectiveTimeInUtc: { not: null },
-      effectiveTimeOutUtc: null,
-      status: { in: ["OPEN", "REVIEW"] },
-    },
-    orderBy: { effectiveTimeInUtc: "desc" },
-  });
+  const [openSession, scannedToday] = await Promise.all([
+    prisma.attendanceSession.findFirst({
+      where: {
+        internshipId: actor.internship.id,
+        effectiveTimeInUtc: { not: null },
+        effectiveTimeOutUtc: null,
+        status: { in: ["OPEN", "REVIEW"] },
+      },
+      orderBy: { effectiveTimeInUtc: "desc" },
+    }),
+    // Same test as Home: any session today with a Time in.
+    prisma.attendanceSession.count({
+      where: {
+        internshipId: actor.internship.id,
+        attendanceDate: new Date(`${todayIso}T00:00:00Z`),
+        effectiveTimeInUtc: { not: null },
+      },
+    }),
+  ]);
 
   return {
     internName: actor.name,
@@ -1031,6 +1045,7 @@ export async function getScanContextData(actor: ActiveInternActor): Promise<Scan
     openSince: openSession?.effectiveTimeInUtc
       ? formatClock(openSession.effectiveTimeInUtc, timeZone)
       : null,
+    scannedToday: scannedToday > 0,
   };
 }
 
@@ -1052,8 +1067,8 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
       orderBy: { updatedAt: "desc" },
     }),
     prisma.attendancePolicyVersion.findFirst({
-      where: { officeId: actor.internship.officeId, status: "PUBLISHED" },
-      orderBy: { version: "desc" },
+      where: policyInEffectWhere(now, actor.internship.officeId),
+      orderBy: POLICY_IN_EFFECT_ORDER,
     }),
   ]);
 
@@ -1219,8 +1234,7 @@ export async function getInternHistoryData(
     };
   });
 
-  const endCap = toIso > todayIso ? todayIso : toIso;
-  const workdays = fromIso <= endCap ? workdaysBetween(fromIso, endCap, workdayList) : 0;
+  const workdays = workdaysSoFar(fromIso, toIso, todayIso, workdayList, { startIso, endIso });
 
   return {
     identity: {
@@ -1311,11 +1325,10 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
         internName: c.internship.intern.name,
         subject: c.sessionId ? "correction" : "missing-day",
         dateIso,
-        detail: c.proposedTimeOutUtc
-          ? `Proposes Time out ${formatClock(c.proposedTimeOutUtc, timeZone)}`
-          : c.proposedTimeInUtc
-            ? `Proposes Time in ${formatClock(c.proposedTimeInUtc, timeZone)}`
-            : "Correction request",
+        detail: hrProposalLabel({
+          timeIn: c.proposedTimeInUtc ? formatClock(c.proposedTimeInUtc, timeZone) : undefined,
+          timeOut: c.proposedTimeOutUtc ? formatClock(c.proposedTimeOutUtc, timeZone) : undefined,
+        }),
         jevRead: c.assessments.length > 0,
         status: { type: "correction", value: "PENDING", ageWorkdays },
         ageDays,
@@ -1366,11 +1379,8 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
       })),
       internship.requiredMinutes,
     );
-    const startIso = dateToIso(internship.startDate);
-    const endIso = internship.endDate ? dateToIso(internship.endDate) : todayIso;
-    const totalWorkdays = Math.max(1, workdaysBetween(startIso, endIso >= startIso ? endIso : startIso, workdayList));
-    const elapsedWorkdays = startIso <= todayIso ? workdaysBetween(startIso, todayIso, workdayList) : 0;
-    const expectedMinutes = Math.round((internship.requiredMinutes * Math.min(elapsedWorkdays, totalWorkdays)) / totalWorkdays);
+    // No end date: no end date shown and no pace (it used to fall back to today).
+    const endIso = internship.endDate ? dateToIso(internship.endDate) : null;
 
     return {
       internId: internship.intern.id,
@@ -1379,7 +1389,14 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
       creditedMinutes: credits.totalCreditedMinutes,
       requiredMinutes: internship.requiredMinutes,
       endDateIso: endIso,
-      paceDeltaMinutes: credits.totalCreditedMinutes - expectedMinutes,
+      paceDeltaMinutes: paceDeltaMinutes({
+        creditedMinutes: credits.totalCreditedMinutes,
+        requiredMinutes: internship.requiredMinutes,
+        startIso: dateToIso(internship.startDate),
+        endIso,
+        todayIso,
+        workdays: workdayList,
+      }),
     };
   });
 
@@ -1400,8 +1417,8 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
     needsYou: needsYou.slice(0, 6),
     officeToday,
     scansToday: todayScans,
-    behindPace: [...hoursRows].sort((a, b) => a.paceDeltaMinutes - b.paceDeltaMinutes).slice(0, 4),
-    finishingSoon: [...hoursRows].sort((a, b) => a.endDateIso.localeCompare(b.endDateIso)).slice(0, 4),
+    behindPace: behindPaceRows(hoursRows),
+    finishingSoon: finishingSoonRows(hoursRows),
   };
 }
 

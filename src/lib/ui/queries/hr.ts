@@ -38,7 +38,7 @@ import {
   POLICY_EXAMPLE,
   POLICY_VERSIONS,
 } from "@/lib/ui/fixtures/setup";
-import { hoursProgress } from "@/lib/ui/hours";
+import { behindPaceRows, finishingSoonRows, hoursProgress } from "@/lib/ui/hours";
 import { DEFAULT_REQUIRED_HOURS } from "@/lib/ui/intern-form";
 import type { StatusKind } from "@/lib/ui/status";
 import { clockToMinutes } from "@/lib/ui/timeline";
@@ -92,8 +92,6 @@ import {
 } from "@/modules/offices";
 import { buildDtrPage as liveBuildDtrPage } from "@/modules/reports";
 
-const HOURS_ROWS_SHOWN = 4;
-
 function shouldUseFixtures(): boolean {
   return isMockModeEnabled();
 }
@@ -132,8 +130,6 @@ export async function getHrOverview(): Promise<HrOverviewVM> {
   if (!shouldUseFixtures()) {
     return liveGetHrTodayOverview();
   }
-  const byPace = [...HOURS_ROWS].sort((a, b) => a.paceDeltaMinutes - b.paceDeltaMinutes);
-  const byEndDate = [...HOURS_ROWS].sort((a, b) => a.endDateIso.localeCompare(b.endDateIso));
   return {
     todayIso: SNAPSHOT_TODAY,
     updatedAt: SNAPSHOT_NOW,
@@ -148,8 +144,8 @@ export async function getHrOverview(): Promise<HrOverviewVM> {
     needsYou: NEEDS_YOU,
     officeToday: OFFICE_TODAY,
     scansToday: OVERVIEW_COUNTS.scansToday,
-    behindPace: byPace.slice(0, HOURS_ROWS_SHOWN),
-    finishingSoon: byEndDate.slice(0, HOURS_ROWS_SHOWN),
+    behindPace: behindPaceRows(HOURS_ROWS),
+    finishingSoon: finishingSoonRows(HOURS_ROWS),
   };
 }
 

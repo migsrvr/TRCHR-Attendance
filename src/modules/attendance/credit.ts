@@ -116,6 +116,50 @@ export function aggregateDayCredits(
   };
 }
 
+/**
+ * Minutes approving a correction would add: the day's credit with the proposed
+ * times applied the way approval applies them, minus the day's credit now.
+ * A linked session takes the new times and becomes complete; otherwise a new
+ * session is added under the day's policy, or `policyFor(time in)` if the day
+ * has none. 0 when the times would be refused.
+ */
+export function correctionCreditGain(input: {
+  readonly dateIso: string;
+  readonly timeZone: string;
+  /** Every session on that date, with its id. */
+  readonly daySessions: readonly (CreditableSessionRow & { readonly id: string })[];
+  readonly sessionId: string | null;
+  readonly proposedTimeInUtc: Date | null;
+  readonly proposedTimeOutUtc: Date | null;
+  readonly policyFor: (timeInUtc: Date) => CreditableSessionRow["policyVersion"] | null;
+}): number {
+  const target = input.sessionId ? input.daySessions.find((s) => s.id === input.sessionId) : undefined;
+  if (input.sessionId && !target) return 0;
+  const timeIn = input.proposedTimeInUtc ?? target?.effectiveTimeInUtc ?? null;
+  const timeOut = input.proposedTimeOutUtc ?? target?.effectiveTimeOutUtc ?? null;
+  if (!timeIn || !timeOut || timeOut <= timeIn) return 0;
+
+  const policyVersion = target?.policyVersion ?? input.daySessions[0]?.policyVersion ?? input.policyFor(timeIn);
+  if (!policyVersion) return 0;
+  const corrected: CreditableSessionRow = {
+    attendanceDateIso: input.dateIso,
+    status: "COMPLETE",
+    effectiveTimeInUtc: timeIn,
+    effectiveTimeOutUtc: timeOut,
+    timezoneSnapshot: target?.timezoneSnapshot ?? input.timeZone,
+    policyVersion,
+  };
+  const after = target ? input.daySessions.map((s) => (s === target ? corrected : s)) : [...input.daySessions, corrected];
+
+  try {
+    const credited = (rows: readonly CreditableSessionRow[]) =>
+      aggregateDayCredits(rows, 0).byDate.get(input.dateIso)?.creditedMinutes ?? 0;
+    return Math.max(0, credited(after) - credited(input.daySessions));
+  } catch {
+    return 0;
+  }
+}
+
 /** Whether an office-local date falls inside the internship (both ends inclusive). */
 export function internshipDateGate(
   todayIso: string,

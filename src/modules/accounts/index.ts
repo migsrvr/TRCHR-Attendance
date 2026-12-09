@@ -22,6 +22,7 @@ import { logWarn } from "@/lib/http/logger";
 import { sendAccountChangedEmail, sendSetupLinkEmail } from "@/lib/mail";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 import type { CorrectionReason } from "@/lib/ui/correction-form";
+import { pickPolicyInEffect } from "@/lib/db/policy-in-effect";
 import { getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
@@ -41,7 +42,7 @@ import type {
   RefusedScanVM,
   SetupLinkVM,
 } from "@/lib/ui/view-models";
-import { aggregateDayCredits, dateToIso, policyToUiRules } from "@/modules/attendance/credit";
+import { aggregateDayCredits, correctionCreditGain, dateToIso, policyToUiRules } from "@/modules/attendance/credit";
 import { recordAuditEvent } from "@/modules/audit";
 
 const SETUP_TOKEN_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
@@ -1076,11 +1077,8 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
             department: true,
             office: {
               include: {
-                policyVersions: {
-                  where: { status: "PUBLISHED" },
-                  orderBy: { version: "desc" },
-                  take: 1,
-                },
+                // All published versions: pending corrections may fall under an older one.
+                policyVersions: { where: { status: "PUBLISHED" }, orderBy: { version: "desc" } },
               },
             },
             assignments: {
@@ -1149,7 +1147,8 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
     internship.requiredMinutes,
   );
 
-  const latestPolicy = internship.office.policyVersions[0];
+  const policies = internship.office.policyVersions;
+  const latestPolicy = pickPolicyInEffect(policies, now) ?? undefined;
   const uiRules = latestPolicy ? policyToUiRules(latestPolicy) : null;
 
   // Build last-7-days timeline entries
@@ -1197,6 +1196,24 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
   const openCorrections = internship.correctionRequests.filter(
     (c) => c.status === "PENDING" || c.status === "NEEDS_INFO",
   );
+  // What approving each open request would add, worked out the way approval does it.
+  const pendingCreditMinutes = openCorrections.reduce((sum, c) => {
+    const dateIso = dateToIso(c.attendanceDate);
+    return (
+      sum +
+      correctionCreditGain({
+        dateIso,
+        timeZone,
+        daySessions: internship.sessions
+          .filter((s) => s.status !== "VOID" && dateToIso(s.attendanceDate) === dateIso)
+          .map((s) => ({ ...s, attendanceDateIso: dateIso })),
+        sessionId: c.sessionId,
+        proposedTimeInUtc: c.proposedTimeInUtc,
+        proposedTimeOutUtc: c.proposedTimeOutUtc,
+        policyFor: (timeIn) => pickPolicyInEffect(policies, timeIn) ?? policies.at(-1) ?? null,
+      })
+    );
+  }, 0);
   const approvedCount = internship.correctionRequests.filter((c) => c.status === "APPROVED").length;
   const rejectedCount = internship.correctionRequests.filter((c) => c.status === "REJECTED").length;
   const rejectedScanCount = internship._count.scans;
@@ -1246,7 +1263,7 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
           ? workdaysBetween(todayIso, dateToIso(internship.endDate), workdayList)
           : undefined,
       pendingCorrections: openCorrections.length,
-      pendingCreditMinutes: 0,
+      pendingCreditMinutes,
     },
     stats:
       internship.sessions.length > 0 || internship.correctionRequests.length > 0 || rejectedScanCount > 0

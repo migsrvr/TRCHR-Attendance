@@ -80,10 +80,39 @@ export function workdaysBetween(from: string, to: string, workdays: readonly num
   return datesBetween(from, to).filter((day) => !isWeekend(day, workdays)).length;
 }
 
-/** Workdays in the range that have started: days after today are not counted yet. */
-export function workdaysSoFar(from: string, to: string, todayIso: string, workdays: readonly number[] = DEFAULT_WORKDAYS): number {
-  const end = to > todayIso ? todayIso : to;
-  return end < from ? 0 : workdaysBetween(from, end, workdays);
+/** Internship dates as office dates; no end date means it is still running. */
+export interface InternshipDates {
+  startIso: string;
+  endIso: string | null;
+}
+
+/**
+ * The days of a range that count: from the later of the range start and the
+ * internship start, to the earliest of the range end, the internship end and
+ * today. Null when no day is left.
+ */
+export function countedRange(
+  from: string,
+  to: string,
+  todayIso: string,
+  internship?: InternshipDates,
+): { from: string; to: string } | null {
+  const start = internship && internship.startIso > from ? internship.startIso : from;
+  let end = to > todayIso ? todayIso : to;
+  if (internship?.endIso && internship.endIso < end) end = internship.endIso;
+  return start <= end ? { from: start, to: end } : null;
+}
+
+/** Workdays in the range that have started (and fall inside the internship, if given). */
+export function workdaysSoFar(
+  from: string,
+  to: string,
+  todayIso: string,
+  workdays: readonly number[] = DEFAULT_WORKDAYS,
+  internship?: InternshipDates,
+): number {
+  const range = countedRange(from, to, todayIso, internship);
+  return range ? workdaysBetween(range.from, range.to, workdays) : 0;
 }
 
 export function validateRange(from: string, to: string): string | null {

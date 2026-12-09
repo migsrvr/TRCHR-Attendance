@@ -214,7 +214,7 @@ export function InternProfileView({
                 sub={`${stats.corrections.approved} approved · ${stats.corrections.rejected} rejected · ${stats.corrections.open} open`}
               />
               <Stat
-                label="Rejected scans"
+                label="Refused scans"
                 value={String(stats.rejectedScans)}
                 sub={stats.refusedScans[0] ? `${formatShortDate(stats.refusedScans[0].dateIso)} · ${stats.refusedScans[0].reason}` : undefined}
               />

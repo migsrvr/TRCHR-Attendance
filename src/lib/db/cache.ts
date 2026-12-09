@@ -13,6 +13,7 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { cache } from "react";
 
 import { prisma } from "@/lib/db";
+import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere } from "@/lib/db/policy-in-effect";
 import { policyToUiRules } from "@/modules/attendance/credit";
 
 export const OFFICE_CACHE_TAG = "trchr-office-metadata";
@@ -44,8 +45,9 @@ async function fetchOfficeMetadata(): Promise<CachedOfficeMetadata | null> {
       geofenceRadiusMeters: true,
       maxAccuracyMeters: true,
       policyVersions: {
-        where: { status: "PUBLISHED" },
-        orderBy: { version: "desc" },
+        // Cached for 60 s, so a new policy shows within a minute of its start.
+        where: policyInEffectWhere(new Date()),
+        orderBy: POLICY_IN_EFFECT_ORDER,
         take: 1,
         select: {
           version: true,

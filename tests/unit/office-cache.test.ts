@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const prisma = { office: { findFirst: vi.fn() }, department: { findMany: vi.fn() } };
+const prisma = {
+  office: { findFirst: vi.fn() },
+  department: { findMany: vi.fn() },
+  attendancePolicyVersion: { findFirst: vi.fn() },
+};
 
 vi.mock("@/lib/db", () => ({ prisma }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn(), unstable_cache: (fn: unknown) => fn }));
 
 const { getCachedOfficeMetadata } = await import("@/lib/db/cache");
+const { getOfficeWorkdays } = await import("@/lib/db/workdays");
 
 const office = {
   id: "o1",
@@ -49,6 +54,28 @@ describe("office metadata for timelines", () => {
     });
     await expect(getCachedOfficeMetadata()).resolves.toMatchObject({
       latestPolicySchedule: { start: "08:00", end: "19:00" },
+    });
+  });
+});
+
+describe("policy in effect", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("ignores a published policy whose start date has not come yet", async () => {
+    prisma.office.findFirst.mockResolvedValue({ ...office, policyVersions: [] });
+    await getCachedOfficeMetadata();
+    const where = prisma.office.findFirst.mock.calls[0]?.[0]?.select?.policyVersions?.where;
+    expect(where).toMatchObject({ status: "PUBLISHED", effectiveFromUtc: { lte: expect.any(Date) } });
+    expect(where.effectiveFromUtc.lte.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("uses the same rule for the office workdays", async () => {
+    prisma.attendancePolicyVersion.findFirst.mockResolvedValue(null);
+    await getOfficeWorkdays("o1");
+    expect(prisma.attendancePolicyVersion.findFirst.mock.calls[0]?.[0]?.where).toMatchObject({
+      officeId: "o1",
+      status: "PUBLISHED",
+      effectiveFromUtc: { lte: expect.any(Date) },
     });
   });
 });
