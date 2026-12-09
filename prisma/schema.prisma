@@ -319,6 +319,7 @@ model AttendanceSession {
   revisions     AttendanceRevision[]
 
   @@index([internshipId, attendanceDate, status])
+  @@index([attendanceDate], map: "attendance_session_attendance_date_idx")
   @@map("attendance_session")
 }
 
@@ -341,6 +342,8 @@ model AttendanceScan {
   receipt    ScanReceipt?       @relation(fields: [receiptId], references: [id], onDelete: SetNull)
 
   @@index([internshipId, receivedAtUtc])
+  @@index([receivedAtUtc], map: "attendance_scan_received_at_utc_idx")
+  @@index([sessionId], map: "attendance_scan_session_id_idx")
   @@map("attendance_scan")
 }
 
@@ -390,6 +393,7 @@ model HrReview {
   reviewer          User                @relation(fields: [reviewerUserId], references: [id], onDelete: Restrict)
   revision          AttendanceRevision?
 
+  @@index([correctionRequestId], map: "hr_review_correction_request_id_idx")
   @@map("hr_review")
 }
 
@@ -403,6 +407,7 @@ model CorrectionComment {
   correctionRequest CorrectionRequest @relation(fields: [correctionRequestId], references: [id], onDelete: Restrict)
   author            User              @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
 
+  @@index([correctionRequestId, createdAtUtc], map: "correction_comment_correction_request_id_created_at_utc_idx")
   @@map("correction_comment")
 }
 
@@ -417,6 +422,7 @@ model AttendanceRevision {
   session AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   review  HrReview          @relation(fields: [reviewId], references: [id], onDelete: Restrict)
 
+  @@index([sessionId], map: "attendance_revision_session_id_idx")
   @@map("attendance_revision")
 }
 
@@ -462,6 +468,7 @@ model ScanIntent {
   checkpoint QrCheckpoint @relation(fields: [checkpointId], references: [id], onDelete: Restrict)
 
   @@index([actorId, expiresAtUtc])
+  @@index([internshipId], map: "scan_intent_internship_id_idx")
   @@map("scan_intent")
 }
 
@@ -518,5 +525,7 @@ model AuditEvent {
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([resourceType, resourceId, occurredAtUtc])
+  @@index([occurredAtUtc(sort: Desc), id(sort: Desc)], map: "audit_event_occurred_at_utc_id_idx")
+  @@index([actorId], map: "audit_event_actor_id_idx")
   @@map("audit_event")
 }
