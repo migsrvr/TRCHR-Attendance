@@ -10,8 +10,30 @@ import type { CorrectionRequestStatus, UserStatus } from "@prisma/client";
 
 import type { CorrectionProposal, CorrectionReason, RecordedDay } from "@/lib/ui/correction-form";
 import type { DtrScope } from "@/lib/ui/dtr";
+import type { HolidayTypeValue } from "@/lib/holidays/ph-presets";
 import type { PolicyRules } from "@/lib/ui/policy";
 import type { StatusKind } from "@/lib/ui/status";
+
+export interface HolidayVM {
+  id: string;
+  date: string;
+  name: string;
+  type: HolidayTypeValue;
+}
+
+export interface HolidaysSetupVM {
+  officeId: string;
+  officeName: string;
+  holidays: readonly HolidayVM[];
+  availableYears: readonly number[];
+  defaultYear: number;
+}
+
+export interface TodayHolidayVM {
+  date: string;
+  name: string;
+  type: HolidayTypeValue;
+}
 
 export interface InternIdentityVM {
   name: string;
@@ -36,19 +58,24 @@ export interface InternHomeVM {
   /** endDateIso is null when the internship has no end date. */
   hours: { creditedMinutes: number; requiredMinutes: number; endDateIso: string | null; workdaysLeft: number };
   openCorrection: { id: string; dateIso: string; status: CorrectionRequestStatus; activity: string } | null;
+  /** Set when today (in the office time zone) is a configured office holiday. */
+  todayHoliday?: TodayHolidayVM | null;
 }
 
-export type HistoryDayKind = "open" | "complete" | "incomplete" | "none";
+export type HistoryDayKind = "open" | "complete" | "incomplete" | "none" | "holiday";
 
 export interface HistoryDayVM {
   dateIso: string;
   sessions: DaySessionVM[];
-  /** null while the day's session is still open. */
+  /** null while the day's session is still open or for an unworked holiday. */
   creditedMinutes: number | null;
   kind: HistoryDayKind;
   /** Effective times were changed by an approved correction. */
   corrected?: boolean;
   correction?: { id: string; status: CorrectionRequestStatus };
+  /** Set when the day falls on a configured office holiday (worked or unworked). */
+  holidayName?: string;
+  holidayType?: HolidayTypeValue;
 }
 
 export interface InternHistoryVM {
@@ -209,6 +236,8 @@ export interface HrOverviewVM {
   behindPace: HoursRowVM[];
   /** Nearest end date first. */
   finishingSoon: HoursRowVM[];
+  /** Set when today (in the office time zone) is a configured office holiday. */
+  todayHoliday?: TodayHolidayVM | null;
 }
 
 export type InternAccountTab = "all" | "active" | "pending" | "finished" | "disabled";
@@ -428,6 +457,8 @@ export interface AttendanceDayVM {
   dateIso: string;
   isToday: boolean;
   scans: number;
+  /** Set when interns recorded attendance on a configured office holiday. */
+  holidayName?: string;
   rows: AttendanceRowVM[];
 }
 
@@ -499,8 +530,8 @@ export interface AttendanceVM {
 export interface DtrDayVM {
   dateIso: string;
   sessions: DaySessionVM[];
-  /** credited: counts; none: no attendance; pending: waiting on a decision; open: still in progress. */
-  state: "credited" | "none" | "pending" | "open";
+  /** credited: counts; none: no attendance; pending: waiting on a decision; open: still in progress; holiday: unworked office holiday. */
+  state: "credited" | "none" | "pending" | "open" | "holiday";
   /** Credited for the finished sessions while another is still open or held. */
   partlyPending?: boolean;
   creditedMinutes: number;
@@ -508,6 +539,9 @@ export interface DtrDayVM {
   rawMinutes: number | null;
   /** Policy explanation, e.g. "Trimmed to schedule". */
   note?: string;
+  /** Set when the day falls on a configured office holiday (worked or unworked). */
+  holidayName?: string;
+  holidayType?: HolidayTypeValue;
   correction?: { status: StatusKind; href: string; label: string };
 }
 

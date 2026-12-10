@@ -436,6 +436,7 @@ export function AttendanceView({
                         {formatDayHeading(day.dateIso)}{" "}
                         <span className="font-normal text-muted-foreground">
                           · {day.isToday ? "today · " : ""}
+                          {day.holidayName ? `Holiday · ${day.holidayName} · ` : ""}
                           {day.scans} scans
                         </span>
                       </th>

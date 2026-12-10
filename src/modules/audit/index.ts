@@ -95,7 +95,14 @@ const VALID_CATEGORIES: readonly AuditCategory[] = [
 ];
 
 function categoryForResource(resourceType: string, action: string): AuditCategory {
-  if (resourceType === "office" || action.startsWith("office.")) return "office";
+  if (
+    resourceType === "office" ||
+    resourceType === "holiday" ||
+    action.startsWith("office.") ||
+    action.startsWith("holiday.")
+  ) {
+    return "office";
+  }
   if (resourceType === "qr_checkpoint" || action.startsWith("checkpoint.")) return "qr";
   if (resourceType === "policy" || resourceType === "attendance_policy_version" || action.startsWith("policy.")) {
     return "policy";
@@ -138,6 +145,8 @@ function recordHref(resourceType: string, resourceId: string | null): string | u
       return "/hr/setup/policies";
     case "department":
       return "/hr/setup/departments";
+    case "holiday":
+      return "/hr/setup/holidays";
     default:
       return undefined;
   }

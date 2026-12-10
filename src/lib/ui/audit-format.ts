@@ -39,6 +39,10 @@ const ACTION_LABELS: Record<string, string> = {
   "review.needs_info": "Asked for more info",
   "review.jev_retried": "Retried suggested reading",
   "office.settings_updated": "Changed office settings",
+  "holiday.created": "Added holiday",
+  "holiday.updated": "Updated holiday",
+  "holiday.deleted": "Deleted holiday",
+  "holiday.presets_loaded": "Loaded PH holidays",
   "policy.draft_created": "Created policy draft",
   "policy.draft_saved": "Saved policy draft",
   "policy.published": "Published policy",
@@ -56,6 +60,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   attendance_session: "Attendance",
   attendance_scan: "Scan",
   office: "Office",
+  holiday: "Holiday",
   qr_checkpoint: "QR poster",
   attendance_policy_version: "Policy",
   policy_version: "Policy",
@@ -112,6 +117,11 @@ const FIELD_LABELS: Record<string, string> = {
   contentHash: "File hash",
   officeName: "Office",
   departmentsCount: "Departments",
+  date: "Date",
+  type: "Type",
+  year: "Year",
+  added: "Added",
+  skipped: "Skipped",
 };
 
 const STATUS_VALUES: Record<string, string> = {
@@ -140,6 +150,9 @@ const ENUM_VALUES: Record<string, string> = {
   TECHNICAL_ISSUE: "Scan or GPS problem",
   WRONG_ACTION: "Scanned wrong code",
   OTHER: "Other",
+  REGULAR: "Regular holiday",
+  SPECIAL_NON_WORKING: "Special non-working day",
+  OFFICE_CLOSURE: "Office closure",
 };
 
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

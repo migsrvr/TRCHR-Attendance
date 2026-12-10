@@ -8,7 +8,6 @@ Last updated: 2026-12-09.
 
 | Bug | Where | Impact | Notes |
 | --- | --- | --- | --- |
-| No holiday calendar | | A holiday on a policy workday shows as "No scans" and counts as a workday | Out of scope for the pilot. |
 | Correction previews use the newest published policy | `getCorrectionDetailForIntern`, `getCorrectionForReview` in `src/modules/corrections/index.ts` | While a policy published for a later date is waiting, the credit shown on a correction (to the intern and HR) uses it; approval itself uses the right one | Use `pickPolicyInEffect` at the proposed Time in. |
 
 ## Known limits (by design or deferred)
@@ -25,6 +24,13 @@ Last updated: 2026-12-09.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `feat/holiday-calendar`: Office-scoped Holiday Calendar and PH presets
+- New migration `0006_office_holidays` (`holiday` table and `HolidayType` enum: `REGULAR`, `SPECIAL_NON_WORKING`, `OFFICE_CLOSURE`, unique on `(office_id, date)`). **Apply it to production before merging.**
+- Setup → Holidays (`/hr/setup/holidays`) lets HR add, edit, and delete office holidays and load standard Philippine nationwide holidays for any year idempotently; IT has read-only access. Every mutation writes an audit entry and clears the 60 s holidays cache immediately (`expire: 0`).
+- Unworked holidays are excluded from workday math (`isWorkday`, `workdaysBetween`, `workdaysSoFar`, `paceDeltaMinutes`) and correction review SLA (`ageWorkdays`), show as muted `Holiday` rows on Intern History and DTR/CSV exports (with no correction link), and display a quiet banner on Intern Home and HR Overview when today is a holiday. Worked holidays credit hours normally and note the holiday name.
+- Hot reads fail open to `[]` on `isSchemaBehindError`; Setup → Holidays renders `SchemaBehindNotice` and write routes return 503 `SCHEMA_BEHIND` until migration `0006_office_holidays` is applied.
+- Tests: `tests/unit/holidays.test.ts`, `tests/integration/postgres-holidays.test.ts`, plus query-budget, component, CSV, and E2E additions.
 
 ### `perf/setup-pages`: Setup pages waited on extra database round trips
 - Office and QR and Policies first looked up the office, then ran their other queries. They now take the office id and time zone from the 60 s office cache (`getCachedOfficeMetadata`, cleared on office save and policy publish) and send the rest together. Office and QR: same 4 queries, one round trip instead of two. Policies: 1 query instead of 2.

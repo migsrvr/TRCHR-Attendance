@@ -117,6 +117,20 @@ test.describe("HR desktop flows", () => {
     await page.goto("/hr/setup/policies");
     await expect(page.getByRole("heading", { level: 2, name: "Attendance policies" })).toBeVisible();
 
+    // Holidays add & delete
+    await page.goto("/hr/setup/holidays");
+    await expect(page.getByRole("heading", { level: 2, name: "Holidays" })).toBeVisible();
+    await page.getByLabel("Date", { exact: true }).fill("2026-07-15");
+    await page.getByLabel("Name", { exact: true }).fill("Typhoon suspension");
+    await page.getByLabel("Type", { exact: true }).selectOption("OFFICE_CLOSURE");
+    await page.getByRole("button", { name: "Add holiday" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Added Typhoon suspension" })).toBeVisible();
+    const addedRow = page.locator('tr[data-holiday-date="2026-07-15"]');
+    await expect(addedRow).toBeVisible();
+    await addedRow.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Deleted Typhoon suspension" })).toBeVisible();
+
     // Departments add & deactivate
     await page.goto("/hr/setup/departments");
     await page.getByLabel("Name", { exact: true }).fill("Property Management");

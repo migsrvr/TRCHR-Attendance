@@ -3,6 +3,7 @@
  * day), pending rows marked and left out of the total, a total line last.
  */
 
+import { HOLIDAY_TYPE_LABELS } from "@/lib/holidays/ph-presets";
 import { toCsv } from "@/lib/ui/csv";
 import type { DtrScope } from "@/lib/ui/dtr";
 import { formatDuration } from "@/lib/ui/format";
@@ -11,7 +12,13 @@ import type { DtrPageVM } from "@/lib/ui/view-models";
 const weekday = (isoDate: string) =>
   new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${isoDate}T12:00:00Z`));
 
-const STATE_LABEL = { credited: "Credited", none: "No attendance", pending: "Pending, not in total", open: "Open, not in total" } as const;
+const STATE_LABEL = {
+  credited: "Credited",
+  none: "No attendance",
+  pending: "Pending, not in total",
+  open: "Open, not in total",
+  holiday: "Holiday",
+} as const;
 
 export function dtrCsvRows(page: DtrPageVM): string[][] {
   const { report, scope } = page;
@@ -35,7 +42,15 @@ export function dtrCsvRows(page: DtrPageVM): string[][] {
   const rows: string[][] = [header];
 
   for (const day of report.days) {
-    const notes = [day.correction?.label, day.note].filter(Boolean).join("; ");
+    const fallbackHolidayNote =
+      !day.note && day.holidayName
+        ? day.state === "holiday"
+          ? day.holidayType
+            ? `${day.holidayName} (${HOLIDAY_TYPE_LABELS[day.holidayType]})`
+            : day.holidayName
+          : `Holiday: ${day.holidayName}`
+        : undefined;
+    const notes = [day.correction?.label, day.note ?? fallbackHolidayNote].filter(Boolean).join("; ");
     const lines = day.sessions.length
       ? scope.eachSession
         ? day.sessions.map((session) => [session.start, session.end ?? ""])

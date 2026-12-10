@@ -3,6 +3,14 @@
  * office time zone; date math here is calendar-only (UTC noon), never local.
  */
 
+import type { HolidayTypeValue } from "@/lib/holidays/ph-presets";
+
+export interface HolidayEntry {
+  readonly date: string;
+  readonly name: string;
+  readonly type: HolidayTypeValue;
+}
+
 /** Presets are worked out from today in the office time zone; custom uses From and To. */
 export type DtrPeriod = "month_to_date" | "month" | "last_month" | "custom";
 export type DtrPreset = Exclude<DtrPeriod, "custom">;
@@ -76,8 +84,22 @@ export const DEFAULT_WORKDAYS: readonly number[] = [1, 2, 3, 4, 5];
 export const isWeekend = (isoDate: string, workdays: readonly number[] = DEFAULT_WORKDAYS) =>
   !workdays.includes(date(isoDate).getUTCDay());
 
-export function workdaysBetween(from: string, to: string, workdays: readonly number[] = DEFAULT_WORKDAYS): number {
-  return datesBetween(from, to).filter((day) => !isWeekend(day, workdays)).length;
+/** True when `isoDate` is a scheduled policy workday and not an office holiday. */
+export function isWorkday(
+  isoDate: string,
+  workdays: readonly number[] = DEFAULT_WORKDAYS,
+  holidayDates?: ReadonlySet<string>,
+): boolean {
+  return !isWeekend(isoDate, workdays) && !holidayDates?.has(isoDate);
+}
+
+export function workdaysBetween(
+  from: string,
+  to: string,
+  workdays: readonly number[] = DEFAULT_WORKDAYS,
+  holidayDates?: ReadonlySet<string>,
+): number {
+  return datesBetween(from, to).filter((day) => isWorkday(day, workdays, holidayDates)).length;
 }
 
 /** Internship dates as office dates; no end date means it is still running. */
@@ -110,9 +132,10 @@ export function workdaysSoFar(
   todayIso: string,
   workdays: readonly number[] = DEFAULT_WORKDAYS,
   internship?: InternshipDates,
+  holidayDates?: ReadonlySet<string>,
 ): number {
   const range = countedRange(from, to, todayIso, internship);
-  return range ? workdaysBetween(range.from, range.to, workdays) : 0;
+  return range ? workdaysBetween(range.from, range.to, workdays, holidayDates) : 0;
 }
 
 export function validateRange(from: string, to: string): string | null {

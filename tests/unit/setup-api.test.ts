@@ -38,6 +38,39 @@ describe("setup API", () => {
     }
     expect(setupErrorMessage(404, { error: { code: "NO_ACTIVE_CHECKPOINTS" } })).toMatch(/no active QR/i);
   });
+
+  it("creates, edits, deletes holidays and loads PH presets idempotently in mock mode", async () => {
+    const api = createMockSetupApi({
+      delayMs: 0,
+      existingHolidays: [{ id: "h1", date: "2026-01-01", name: "New Year's Day", type: "REGULAR" }],
+    });
+    expect(setupErrorMessage(409, { error: { code: "DUPLICATE_HOLIDAY" } })).toBe(
+      "A holiday is already listed on that date.",
+    );
+
+    const dup = await api.createHoliday({ date: "2026-01-01", name: "Another", type: "OFFICE_CLOSURE" });
+    expect(dup).toEqual({ ok: false, message: "A holiday is already listed on that date." });
+
+    const created = await api.createHoliday({ date: "2026-07-15", name: "Typhoon suspension", type: "OFFICE_CLOSURE" });
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      const updated = await api.updateHoliday(created.value.id, {
+        date: "2026-07-16",
+        name: "Weather closure",
+        type: "OFFICE_CLOSURE",
+      });
+      expect(updated.ok).toBe(true);
+      const deleted = await api.deleteHoliday(created.value.id);
+      expect(deleted).toEqual({ ok: true, value: { id: created.value.id } });
+    }
+
+    const presets = await api.loadPhHolidays(2026);
+    expect(presets.ok).toBe(true);
+    if (presets.ok) {
+      expect(presets.value.added).toBe(16);
+      expect(presets.value.skipped).toBe(1);
+    }
+  });
 });
 
 describe("setup API over HTTP", () => {

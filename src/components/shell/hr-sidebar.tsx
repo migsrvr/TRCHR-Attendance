@@ -1,5 +1,6 @@
 import {
   Building2,
+  CalendarDays,
   ClipboardCheck,
   Clock,
   FileText,
@@ -25,6 +26,7 @@ const ICONS: Record<HrNavId, LucideIcon> = {
   reports: FileText,
   office: QrCode,
   policies: Scale,
+  holidays: CalendarDays,
   departments: Building2,
   team: ShieldCheck,
   audit: History,

@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import { AuditLogView } from "@/components/views/hr/audit-log-view";
 import { DepartmentsView } from "@/components/views/hr/departments-view";
+import { HolidaysView } from "@/components/views/hr/holidays-view";
 import { OfficeSetupView } from "@/components/views/hr/office-setup-view";
 import { PoliciesView } from "@/components/views/hr/policies-view";
-import { getAuditLog, getDepartments, getOfficeSetup, getPolicies } from "@/lib/ui/queries/hr";
+import { allowedFor } from "@/lib/auth/permissions";
+import { getAuditLog, getDepartments, getHolidaysSetup, getOfficeSetup, getPolicies } from "@/lib/ui/queries/hr";
 
 describe("OfficeSetupView", () => {
   it("marks example values and has labelled radius and accuracy inputs", async () => {
@@ -137,6 +139,39 @@ describe("DepartmentsView", () => {
     expect(html).toContain("+1 setting up");
     expect(html).toContain('for="department-name"');
     expect(html).toContain("Departments can&#x27;t be deleted");
+  });
+});
+
+describe("HolidaysView", () => {
+  it("lists office holidays by year with PH preset loader, type badges, actions, and labelled add form", async () => {
+    const html = renderToStaticMarkup(<HolidaysView data={await getHolidaysSetup()} mock />);
+    expect(html).toContain("Holidays");
+    expect(html).toContain("Load PH holidays for 2026");
+    expect(html).toContain("17 holidays in 2026");
+    expect(html).toContain("Independence Day");
+    expect(html).toContain("Regular holiday");
+    expect(html).toContain("Special non-working day");
+    expect(html).toContain("Office closure");
+    expect(html).toContain("Eid al-Fitr");
+    expect(html).toContain('for="holiday-date"');
+    expect(html).toContain('for="holiday-name"');
+    expect(html).toContain('for="holiday-type"');
+    expect(html).toContain(">Edit<");
+    expect(html).toContain(">Delete<");
+  });
+
+  it("renders empty state when a year has no holidays and view-only notice for IT", async () => {
+    const data = await getHolidaysSetup();
+    const emptyHtml = renderToStaticMarkup(<HolidaysView data={{ ...data, holidays: [] }} mock />);
+    expect(emptyHtml).toContain("No holidays listed for 2026");
+    expect(emptyHtml).toContain("Load PH holidays for 2026");
+
+    const itHtml = renderToStaticMarkup(<HolidaysView data={data} mock allow={allowedFor("IT")} />);
+    expect(itHtml).toContain("View only.");
+    expect(itHtml).not.toContain("Load PH holidays");
+    expect(itHtml).not.toContain("Add holiday");
+    expect(itHtml).not.toContain(">Edit<");
+    expect(itHtml).not.toContain(">Delete<");
   });
 });
 

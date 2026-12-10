@@ -97,6 +97,12 @@ enum ReviewJobState {
   MANUAL_REVIEW
 }
 
+enum HolidayType {
+  REGULAR
+  SPECIAL_NON_WORKING
+  OFFICE_CLOSURE
+}
+
 // ---------------------------------------------------------------------------
 // Better Auth infrastructure tables
 // ---------------------------------------------------------------------------
@@ -119,9 +125,10 @@ model User {
   internships  Internship[]
   reviews      HrReview[]
   comments     CorrectionComment[]
-  scanIntents  ScanIntent[]
-  scanReceipts ScanReceipt[]
-  auditEvents  AuditEvent[]
+  scanIntents     ScanIntent[]
+  scanReceipts    ScanReceipt[]
+  auditEvents     AuditEvent[]
+  createdHolidays Holiday[]     @relation("HolidayCreator")
 
   @@map("user")
 }
@@ -209,8 +216,27 @@ model Office {
   assignments    InternshipAssignment[]
   policyVersions AttendancePolicyVersion[]
   checkpoints    QrCheckpoint[]
+  holidays       Holiday[]
 
   @@map("office")
+}
+
+model Holiday {
+  id          String      @id @default(uuid()) @db.Uuid
+  officeId    String      @map("office_id") @db.Uuid
+  date        DateTime    @db.Date
+  name        String
+  type        HolidayType @default(REGULAR)
+  createdById String?     @map("created_by_id") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  office    Office @relation(fields: [officeId], references: [id], onDelete: Restrict)
+  createdBy User?  @relation("HolidayCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([officeId, date])
+  @@index([officeId, date])
+  @@map("holiday")
 }
 
 model Internship {

@@ -9,9 +9,11 @@ import { cache } from "react";
 import { allowedFor, ROLE_LABEL } from "@/lib/auth/permissions";
 import { isMockModeEnabled, requirePageStaff } from "@/lib/auth/session";
 import { getCachedOfficeMetadata } from "@/lib/db/cache";
+import { HOLIDAY_TYPE_LABELS } from "@/lib/holidays/ph-presets";
 import { isUuid } from "@/lib/http/ids";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { datesBetween, defaultPeriod, dtrSearch, formatRange, isWeekend, parseDtrScope, workdaysSoFar } from "@/lib/ui/dtr";
+import { officeDateIso } from "@/lib/ui/format";
 import { ATTENDANCE_DAYS, ATTENDANCE_PERIOD_LABEL, canAskForCorrection, SESSION_EXTRAS } from "@/lib/ui/fixtures/attendance";
 import { DTR_NOTES, DTR_POLICY_LABEL } from "@/lib/ui/fixtures/dtr";
 import {
@@ -36,6 +38,7 @@ import {
   CHECKPOINTS,
   DEPARTMENT_ROWS,
   DEV_PRINT_TOKENS,
+  HOLIDAY_ROWS,
   HR_TEAM_ROWS,
   OFFICE,
   POLICY_EXAMPLE,
@@ -57,6 +60,7 @@ import type {
   DtrDepartmentReportVM,
   DtrInternReportVM,
   DtrPageVM,
+  HolidaysSetupVM,
   HrOverviewVM,
   HrShellVM,
   HrTeamVM,
@@ -87,6 +91,7 @@ import {
   getCorrectionForReview as liveGetCorrectionForReview,
   listForReview as liveListForReview,
 } from "@/modules/corrections";
+import { listHolidays as liveListHolidays } from "@/modules/holidays";
 import {
   getOfficeSetup as liveGetOfficeSetup,
   issueAllActiveCheckpointTokens as liveIssueAllActiveCheckpointTokens,
@@ -412,13 +417,32 @@ export async function getAttendance(filters: {
   };
 }
 
+const SAMPLE_HOLIDAY_MAP = new Map(HOLIDAY_ROWS.map((holiday) => [holiday.date, holiday]));
+const SAMPLE_HOLIDAY_DATES = new Set(SAMPLE_HOLIDAY_MAP.keys());
+
 function dtrDays(internId: string, from: string, to: string): DtrDayVM[] {
   if (internId !== "ana-reyes") return [];
   const notes = DTR_NOTES[internId] ?? {};
   return datesBetween(from, to > SNAPSHOT_TODAY ? SNAPSHOT_TODAY : to).flatMap((dateIso): DtrDayVM[] => {
     const day = OCTOBER_DAYS.find((candidate) => candidate.dateIso === dateIso);
+    const holiday = SAMPLE_HOLIDAY_MAP.get(dateIso);
     if (!day) {
-      return isWeekend(dateIso) ? [] : [{ dateIso, sessions: [], state: "none", creditedMinutes: 0, rawMinutes: null }];
+      if (isWeekend(dateIso)) return [];
+      if (holiday) {
+        return [
+          {
+            dateIso,
+            sessions: [],
+            state: "holiday",
+            creditedMinutes: 0,
+            rawMinutes: null,
+            holidayName: holiday.name,
+            holidayType: holiday.type,
+            note: `${holiday.name} (${HOLIDAY_TYPE_LABELS[holiday.type]})`,
+          },
+        ];
+      }
+      return [{ dateIso, sessions: [], state: "none", creditedMinutes: 0, rawMinutes: null }];
     }
     const closed = day.sessions.every((session) => session.end);
     const rawMinutes =
@@ -433,8 +457,34 @@ function dtrDays(internId: string, from: string, to: string): DtrDayVM[] {
       }
       : undefined;
     const state: DtrDayVM["state"] =
-      day.kind === "complete" ? "credited" : day.kind === "open" ? "open" : day.kind === "incomplete" ? "pending" : "none";
-    return [{ dateIso, sessions: day.sessions, state, creditedMinutes: state === "credited" ? day.creditedMinutes ?? 0 : 0, rawMinutes, note: notes[dateIso], correction }];
+      day.kind === "holiday"
+        ? "holiday"
+        : day.kind === "complete"
+          ? "credited"
+          : day.kind === "open"
+            ? "open"
+            : day.kind === "incomplete"
+              ? "pending"
+              : "none";
+    const holidayNote =
+      state === "holiday" && holiday
+        ? `${holiday.name} (${HOLIDAY_TYPE_LABELS[holiday.type]})`
+        : holiday
+          ? `Holiday: ${holiday.name}`
+          : undefined;
+    const note = [notes[dateIso], holidayNote].filter(Boolean).join(" · ") || undefined;
+    return [
+      {
+        dateIso,
+        sessions: day.sessions,
+        state,
+        creditedMinutes: state === "credited" ? day.creditedMinutes ?? 0 : 0,
+        rawMinutes,
+        note,
+        ...(holiday ? { holidayName: holiday.name, holidayType: holiday.type } : {}),
+        correction,
+      },
+    ];
   });
 }
 
@@ -450,7 +500,7 @@ export async function getDtrReport(params: Record<string, string | undefined>): 
     subject.kind === "intern" ? reportable.some((row) => row.id === subject.id) : DEPARTMENTS.includes(subject.name);
   const scope = known ? parsed.scope : { ...parsed.scope, subject: { kind: "intern" as const, id: "ana-reyes" } };
   const range = parsed.error ? defaultPeriod(SNAPSHOT_TODAY) : { from: scope.from, to: scope.to };
-  const workdays = workdaysSoFar(range.from, range.to, SNAPSHOT_TODAY);
+  const workdays = workdaysSoFar(range.from, range.to, SNAPSHOT_TODAY, undefined, undefined, SAMPLE_HOLIDAY_DATES);
   const subtitleTail = `${DTR_POLICY_LABEL} · Asia/Manila · preview generated today, ${SNAPSHOT_NOW}`;
 
   let report: DtrInternReportVM | DtrDepartmentReportVM;
@@ -464,7 +514,9 @@ export async function getDtrReport(params: Record<string, string | undefined>): 
     report = {
       kind: "intern",
       intern: { id: row.id, name: row.name, department: row.department },
-      days: scope.includePending ? all : all.filter((day) => day.state === "credited" || day.state === "none"),
+      days: scope.includePending
+        ? all
+        : all.filter((day) => day.state === "credited" || day.state === "none" || day.state === "holiday"),
       creditedMinutes: all.reduce((sum, day) => sum + day.creditedMinutes, 0),
       daysCredited: all.filter((day) => day.state === "credited" && day.creditedMinutes > 0).length,
       workdays,
@@ -556,6 +608,34 @@ export async function getDepartments(): Promise<DepartmentRowVM[]> {
   }
   return DEPARTMENT_ROWS;
 }
+
+export async function getHolidaysSetup(): Promise<HolidaysSetupVM> {
+  if (shouldUseFixtures()) {
+    const defaultYear = Number(SNAPSHOT_TODAY.slice(0, 4));
+    const years = Array.from(
+      new Set([...HOLIDAY_ROWS.map((h) => Number(h.date.slice(0, 4))), defaultYear, defaultYear + 1]),
+    ).sort((a, b) => a - b);
+    return {
+      officeId: "office-sample",
+      officeName: OFFICE.name,
+      holidays: HOLIDAY_ROWS,
+      availableYears: years,
+      defaultYear,
+    };
+  }
+  const result = await liveListHolidays();
+  const defaultYear = Number(officeDateIso(new Date(), result.timeZone).slice(0, 4));
+  const years = Array.from(new Set([...result.availableYears, defaultYear, defaultYear + 1])).sort((a, b) => a - b);
+  return {
+    officeId: result.officeId,
+    officeName: result.officeName,
+    holidays: result.holidays.map((h) => ({ id: h.id, date: h.date, name: h.name, type: h.type })),
+    availableYears: years,
+    defaultYear,
+  };
+}
+
+export const loadHolidaysSetup = getHolidaysSetup;
 
 export async function getHrTeam(): Promise<HrTeamVM> {
   if (shouldUseFixtures()) {

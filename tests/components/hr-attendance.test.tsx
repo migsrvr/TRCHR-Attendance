@@ -103,6 +103,20 @@ describe("AttendanceView", () => {
     const html = renderToStaticMarkup(<AttendanceView data={await getAttendance({ query: "zzz" })} mock />);
     expect(html).toContain("No sessions match");
   });
+
+  it("shows a subtle Holiday label in the day heading when attendance occurred on a holiday", async () => {
+    const data = await getAttendance({});
+    const html = renderToStaticMarkup(
+      <AttendanceView
+        data={{
+          ...data,
+          days: data.days.map((day, index) => (index === 0 ? { ...day, holidayName: "Independence Day" } : day)),
+        }}
+        mock
+      />,
+    );
+    expect(html).toContain("Holiday · Independence Day");
+  });
 });
 
 describe("attendance API", () => {

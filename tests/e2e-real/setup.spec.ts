@@ -82,5 +82,24 @@ test.describe("Real mode: Office and QR, and Policies", () => {
     await expect(row).toContainText(`Starts ${shortDate(tomorrow)}`);
     await expect(row).toContainText("Scheduled");
     await expect(page.getByRole("link", { name: /^Version 1\b/ })).toContainText("Active");
+
+    // Holidays: load the page, add a holiday via API, verify it shows, then delete it cleanly.
+    const holidayName = `Setup closure ${randomUUID().slice(0, 6)}`;
+    const holidayDate = "2031-07-15";
+    const holidayCreated = await page.request.post("/api/v1/hr/holidays", {
+      ...origin,
+      data: { date: holidayDate, name: holidayName, type: "OFFICE_CLOSURE" },
+    });
+    expect(holidayCreated.status(), await holidayCreated.text()).toBe(201);
+    const holiday = (await holidayCreated.json()) as { id: string };
+
+    await page.goto("/hr/setup/holidays");
+    await expect(page.getByRole("heading", { name: "Holidays" })).toBeVisible();
+    await expect(page.getByText("The database needs an update")).toHaveCount(0);
+    await page.getByLabel("Year", { exact: true }).selectOption("2031");
+    await expect(page.getByText(holidayName)).toBeVisible();
+
+    const holidayDeleted = await page.request.delete(`/api/v1/hr/holidays/${holiday.id}`, origin);
+    expect(holidayDeleted.status(), await holidayDeleted.text()).toBe(200);
   });
 });

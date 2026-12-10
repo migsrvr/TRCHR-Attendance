@@ -95,4 +95,22 @@ describe("OverviewView", () => {
     expect(html).toContain("Nothing waiting on you.");
     expect(html).toContain("nothing waiting");
   });
+
+  it("shows a quiet holiday banner when today is a configured holiday", async () => {
+    const data = await getHrOverview();
+    const normalHtml = renderToStaticMarkup(<OverviewView data={data} />);
+    expect(normalHtml).not.toContain("Today is a holiday");
+
+    const holidayHtml = renderToStaticMarkup(
+      <OverviewView
+        data={{
+          ...data,
+          todayHoliday: { date: data.todayIso, name: "Bonifacio Day", type: "REGULAR" },
+        }}
+      />,
+    );
+    expect(holidayHtml).toContain("Today is a holiday · Bonifacio Day");
+    expect(holidayHtml).toContain("Regular holiday");
+    expect(holidayHtml).toContain("interns are not expected in the office today");
+  });
 });
