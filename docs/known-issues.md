@@ -2,13 +2,11 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-09.
+Last updated: 2026-12-10.
 
 ## Open bugs
 
-| Bug | Where | Impact | Notes |
-| --- | --- | --- | --- |
-| Correction previews use the newest published policy | `getCorrectionDetailForIntern`, `getCorrectionForReview` in `src/modules/corrections/index.ts` | While a policy published for a later date is waiting, the credit shown on a correction (to the intern and HR) uses it; approval itself uses the right one | Use `pickPolicyInEffect` at the proposed Time in. |
+No known open bugs.
 
 ## Known limits (by design or deferred)
 
@@ -32,11 +30,20 @@ Last updated: 2026-12-09.
 - Hot reads fail open to `[]` on `isSchemaBehindError`; Setup → Holidays renders `SchemaBehindNotice` and write routes return 503 `SCHEMA_BEHIND` until migration `0006_office_holidays` is applied.
 - Tests: `tests/unit/holidays.test.ts`, `tests/integration/postgres-holidays.test.ts`, plus query-budget, component, CSV, and E2E additions.
 
+### `chore/plain-english-wordings`: Plain-English UI labels and unified Time in / Time out wording
+- Standardized user-facing copy across HR, IT, and intern screens to plain English and `Time in` / `Time out` (replacing `clock-in` / `clock-out`, raw dot-case audit action codes, raw revision JSON, and internal jargon).
+- Key UI label updates: Overview (`Done for today`, `Missing Time out`), statuses (`Overdue (3+ days)`, `Held for review`, `Refused scan`, `Cancelled`, `Replaced`), Attendance drawer (`Recorded hours`, `Total time`, `Approved changes`, `Live photo checked`, `Open DTR reports`), Reviews (`Suggested category`, `% match`, `Details completeness`, `Previous reading (outdated)`), DTR (`Report options`, `Trimmed to schedule`), Setup (`Max GPS margin of error`, `Office Wi-Fi IP addresses`, `signed QR poster code`, hiding the `Example values` notice once HR saves real settings or publishes a policy), and Audit log (`formatAuditAction`, `formatAuditResourceType`, `Reference`).
+- Tests: `tests/unit/audit-format.test.ts`, `tests/unit/revision-format.test.ts`, and updated component/unit/E2E assertions.
+
+### `fix/open-bugs`: Correction preview policy lookup and office network integration test
+- `getCorrectionDetailForIntern` and `getCorrectionForReview` in `src/modules/corrections/index.ts` now pick the policy in effect at the proposed Time in via `pickPolicyInEffect` (matching approval) instead of the newest published policy, so scheduled future policies never skew correction previews.
+- Fixed the `postgres-office-network.test.ts` failure on local databases where `getHrTodayOverview().needsYou` missed flagged scans due to test-setup ordering.
+
 ### `perf/setup-pages`: Setup pages waited on extra database round trips
 - Office and QR and Policies first looked up the office, then ran their other queries. They now take the office id and time zone from the 60 s office cache (`getCachedOfficeMetadata`, cleared on office save and policy publish) and send the rest together. Office and QR: same 4 queries, one round trip instead of two. Policies: 1 query instead of 2.
 - Departments loaded every internship and its intern to count them (4 queries in three round trips, growing with history). The counts now come from one SQL query: 2 queries, one round trip. Same numbers and order.
 - HR and IT team: the office time zone comes from the cache and the "may invite IT" count runs with the staff list (2 queries in one round trip instead of 3 in two).
-- New migration `0005_policy_session_index`: index on `attendance_session.policy_version_id`. Prisma counts sessions per policy version by grouping the whole table; with the index it reads the small index only (45 pages instead of 1,021 for 50,000 sessions). **Apply it to production before merging.**
+- New migration `0005_policy_session_index` (merged in PR #32): index on `attendance_session.policy_version_id`. Prisma counts sessions per policy version by grouping the whole table; with the index it reads the small index only (45 pages instead of 1,021 for 50,000 sessions).
 - Not changed: the Reviews badge counts (3, sent together) still run on every page so the badge is never out of date. Sidebar links still prefetch, as PR #26 chose and `tests/components/hr-prefetch.test.tsx` pins; each prefetch runs the HR layout's sign-in check.
 - Tests: `tests/integration/postgres-hr-setup.test.ts` logs every query and fails if the page frame, Office and QR, Policies, Departments or HR and IT team send more than now, or if Office and QR looks the office up first; it also pins what each shows.
 
@@ -48,7 +55,6 @@ Last updated: 2026-12-09.
 - Policy editor: an empty time or a stored window ending at midnight ("24:00") no longer crashes the page; `validatePolicy` reports the field instead of throwing, and "24:00" is accepted as an end. A start of today or earlier is caught on screen ("Pick a date from tomorrow on."), and a draft made on an earlier day opens on tomorrow. A 400 names the field that failed.
 - A published policy whose first day is still ahead was labelled Superseded (or Active when it was the only one). It is now Scheduled, "Starts <date>".
 - Tests: `tests/integration/postgres-setup.test.ts` (setup loads, office save, draft save and publish, START_IN_PAST, checkpoint add/rotate/rotate all/print/revoke, missing QR keys, a database without `allowed_networks`), unit tests for the schema check, QR key reasons, policy rules, field messages and the readiness route, component tests for the editor and notices, and `tests/e2e-real/setup.spec.ts`.
-- Seen while testing, not fixed here: `postgres-office-network.test.ts` "credits a scan from another network..." fails at `getHrTodayOverview().needsYou` on `main` too, on a local database.
 
 ### `fix/server-edges`: bad ids, outages and error screens
 - A malformed id in a path (`/api/v1/hr/interns/foo`, `/hr/interns/foo`) made Prisma throw on the UUID column: the API answered 500 `INTERNAL_ERROR` (retryable) and pages showed the error screen. `src/lib/http/ids.ts` now checks path ids (`requireIdParam`, `requireOfficeParam` for `default`, `requireVersionParam` for policy versions, which must fit the integer column) after the sign-in check, so the API answers 404 `NOT_FOUND` and a signed-out caller still gets 401. Bad policy versions and scan photo ids answer 404 (were 400). Pages check in the database branch of their queries (`src/lib/ui/queries`), because sample-data ids are not UUIDs, and then show "Page not found". `tests/unit/route-ids.test.ts` fails for a new `[id]` route without the check.
@@ -75,7 +81,7 @@ Last updated: 2026-12-09.
 - Tests: `tests/integration/postgres-hours-workdays.test.ts`, `tests/unit/hours-and-workdays.test.ts`, and additions to the office cache, overview and profile tests.
 
 ### `feat/office-network-check`: office Wi-Fi check, flagged scans for HR
-- New migration `0003_office_networks` (`office.allowed_networks`, empty by default, so nothing changes until HR sets it). **Apply it to production before merging.**
+- New migration `0003_office_networks` (merged in PR #22): adds `office.allowed_networks`, empty by default so nothing changes until HR sets it.
 - Setup → Office and QR has an **Office Wi-Fi** list (addresses or ranges, at least /16 for IPv4 and /48 for IPv6) and an **Add this network** button with the address HR is on. The audit entry `office.settings_updated` records the networks and whether the pin moved (never the coordinates).
 - An accepted scan from any other address still counts, but gets `offNetwork`. A scan accepted after refused tries the same office day gets `triesBeforeSuccess`. These, a shared phone and identical coordinates set `needsHrCheck`; the scan then shows in Needs you and the Reviews count (last 14 days) until HR presses **Mark checked** (`POST /api/v1/hr/scans/[id]/checked`, permission `review_scan_flags`, HR only, audited as `attendance.scan_flag_checked`).
 - The client address is read in one place, `src/lib/http/client-ip.ts`; matching is `src/lib/geo/office-network.ts` (Node's `BlockList`, no new dependency).

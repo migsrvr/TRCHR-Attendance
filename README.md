@@ -1,6 +1,6 @@
 # TRCHR — Top Realty Intern Attendance System
 
-Mobile-first QR attendance tracking, geofence + dual-frame camera presence verification, deterministic OJT/internship hour calculation, and HR review workflows built with **Next.js 15 (App Router)**, **PostgreSQL 16+ (Prisma + `btree_gist`)**, and **Better Auth**.
+Mobile-first QR attendance tracking, geofence + dual-frame camera presence verification, deterministic OJT/internship hour calculation, and HR review workflows built with **Next.js 16 (App Router)**, **PostgreSQL 16+ (Prisma + `btree_gist`)**, and **Better Auth**.
 
 ---
 
@@ -14,13 +14,15 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 - **Attendance Dashboard & History:** Live session timeline, credited vs. required internship hours, workday pace, and monthly breakdown.
 - **Correction Requests:** Immutable correction proposals with clarification replies and atomic supersession (`?replace=`).
 
-### HR Desktop Console (`/hr`, `/hr/interns`, `/hr/attendance`, `/hr/reviews`, `/hr/reports`, `/hr/setup`, `/hr/audit`)
-- **Daily Overview & Attendance Records:** Live in-office status, daily timelines, session detail drawer with **scan photo thumbnails (HR only, not IT), SHA-256 verification badges, geofence distances, and buddy-punching / GPS anomaly warning chips**.
-- **Correction Reviews & Advisory Jev Worker:** Version-fenced HR decisions (`APPROVE`, `REJECT`, `NEEDS_INFO`) with immutable `AttendanceRevision` tracking and optional advisory readings from TypeSafe Jev (or local deterministic stub).
-- **Monthly Printable QR Checkpoints:** 30-day default expiry, 7-day expiring-soon callouts, single or bulk rotation (**Rotate all**), permanent revocation, single & multi-page **Print all active posters** (`/hr/setup/qr/print-all`), and SVG download.
-- **Policy Versioning & DTR Reports:** Draft/publish attendance policies (schedule window, break deduction, daily cap, rounding) powered by a single canonical calculation engine (`src/domain/calculation/engine.ts`), plus `REPEATABLE READ` DTR previews and RFC 4180 CSV exports.
-- **Account & HR Team Management:** Provision interns and HR users with single-use hashed password-setup links, password reset links, name and email correction, session revocation, account disable/reactivate, and audit trail CSV export.
-- **Privacy:** public `/privacy` notice accepted at intern setup; scan photos are deleted after `PHOTO_RETENTION_DAYS` (default 90; 60 on the free pilot).
+### HR & IT Desktop Console (`/hr`, `/hr/interns`, `/hr/attendance`, `/hr/reviews`, `/hr/reports`, `/hr/setup`, `/hr/audit`)
+- **Role-Based Access (HR & IT):** Central permission map (`src/lib/auth/permissions.ts`). **HR** reviews corrections, manages interns and internships, configures office setup, and views scan photos. **IT** reads every HR page, report, export, and the audit log, and manages intern, HR, and IT accounts, without viewing scan photos or editing setup/corrections.
+- **Daily Overview & Attendance Records:** Live in-office status, daily timelines, session detail drawer with **scan photo thumbnails (HR only, not IT), Live photo checked badges, geofence distances, Office Wi-Fi allowlist flags (`Not on office Wi-Fi`), buddy-punching / GPS anomaly warnings, and one-click `Mark checked`**.
+- **Correction Reviews & Advisory Jev Worker:** Version-fenced HR decisions (`APPROVE`, `REJECT`, `NEEDS_INFO`) with immutable `AttendanceRevision` tracking and optional advisory **Suggested category** readings from TypeSafe Jev (or local deterministic stub).
+- **Monthly Printable QR Checkpoints & Office Wi-Fi:** 30-day default expiry, 7-day expiring-soon callouts, single or bulk rotation (**Rotate all**), permanent revocation, single & multi-page **Print all active posters** (`/hr/setup/qr/print-all`), SVG download, and optional Office Wi-Fi IP allowlist with **Add this network**.
+- **Scheduled Policy Versions & Holiday Calendar:** Draft/publish versioned attendance policies (schedule window, break deduction, daily cap, rounding) that take effect automatically on their scheduled start date via a single canonical calculation engine (`src/domain/calculation/engine.ts`), plus an office-scoped **Holiday Calendar** (`/hr/setup/holidays`) with Regular, Special non-working, and Office closure types, one-click Philippine nationwide holiday presets, and workday/pace/History/DTR integration.
+- **DTR Reports:** `REPEATABLE READ` DTR previews (`This month so far`, `Whole month`, `Last month`, `Custom`) with holiday rows and RFC 4180 CSV exports.
+- **Account & Staff Team Management:** Provision interns, HR, and IT users with single-use hashed password-setup links, password reset links, name and email correction, session revocation, account disable/reactivate, permanent **Delete intern** (with confirmation and audit summary), and plain-English audit trail CSV export.
+- **Privacy:** Public `/privacy` notice accepted at intern setup; scan photos are deleted after `PHOTO_RETENTION_DAYS` (default 90; 60 on the free pilot).
 
 ---
 
@@ -32,7 +34,7 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 | Styling | Tailwind CSS 3, Lucide Icons |
 | Auth | Better Auth (`prismaAdapter`, UUIDs, live DB session/status checks) |
 | Database | PostgreSQL 16+ (`btree_gist` exclusion constraints) + Prisma 6 |
-| QR & Camera | `@zxing/browser` (rear camera) + HTML5 Canvas JPEG/SHA-256 capture + `jose` HS256 |
+| QR & Camera | `zxing-wasm` (primary rear-camera decoder, with `@zxing/browser` fallback and poster SVG writer) + HTML5 Canvas JPEG/SHA-256 capture + `jose` HS256 |
 | Email | Pure Node.js SMTP via `nodemailer` (console preview fallback in local dev) |
 | Testing | Vitest (unit & SSR component tests) + Playwright Chromium (mobile & desktop E2E) |
 | Hosting | Vercel Serverless (`cle1` / `us-east-2`, Cron worker) + Neon PostgreSQL |
@@ -90,6 +92,7 @@ Open:
 | `npm run test:integration` | Database tests (needs a throwaway `TEST_DATABASE_URL`) |
 | `npm run test:e2e:real` | Real-mode browser tests: production build, real sign-in and email, throwaway `E2E_REAL_DATABASE_URL` ([how](./docs/qa-automation.md)) |
 | `npm run prisma:deploy` | Apply migrations to the configured database |
+| `npm run docs:screenshots` | Regenerate HR guide screenshots in sample-data mode |
 | `scripts/backup-db.ps1` | Back up the database to a file ([how](./docs/vercel-deployment.md#8-backups)) |
 | `npm run worker` | Run the persistent Jev & retention cleanup worker |
 
@@ -106,8 +109,12 @@ Open:
 
 ## Documentation
 
+- [docs/hr-guide/README.md](./docs/hr-guide/README.md) — Plain-English HR guide with annotated screenshots, privacy guide, troubleshooting, glossary, and printable quick card
+- [CONTEXT.md](./CONTEXT.md) — Canonical domain glossary of TRCHR business terms and roles
+- [docs/handoff.md](./docs/handoff.md) — Current open work, deployment gates, and pre-pilot hand checks
+- [docs/known-issues.md](./docs/known-issues.md) — Open bugs, known limits, past fixes, and engineering lessons
+- [docs/project-status.md](./docs/project-status.md) — Audited checklist of implemented features, verification baseline, and deferred items
 - [docs/vercel-deployment.md](./docs/vercel-deployment.md) — Vercel + Neon deployment guide, environment variables matrix, cron setup, and go-live QA checklist
 - [docs/environment-and-apis.md](./docs/environment-and-apis.md) — `.env` vs `.env.local`, self-generated keys, and external service setup
-- [docs/project-status.md](./docs/project-status.md) — Audited checklist of implemented features, verification baseline, and deferred items
 - [docs/mobile-testing.md](./docs/mobile-testing.md) — Physical iOS Safari & Android Chrome testing guide
 - [docs/qa-automation.md](./docs/qa-automation.md) — What runs on every pull request and nightly, how to read failures, and how to turn each layer off

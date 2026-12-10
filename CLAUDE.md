@@ -6,7 +6,7 @@ Intern attendance app for Top Realty: QR scan with selfie and location, hour cre
 
 @docs/known-issues.md
 
-Other references: `docs/handoff.md` (open work), `docs/project-status.md`, `docs/vercel-deployment.md`, `docs/environment-and-apis.md`, `docs/qa-automation.md`, `docs/mobile-testing.md`.
+Other references: `CONTEXT.md` (domain glossary), `docs/hr-guide/README.md` (HR user guide), `docs/handoff.md` (open work), `docs/project-status.md`, `docs/vercel-deployment.md`, `docs/environment-and-apis.md`, `docs/qa-automation.md`, `docs/mobile-testing.md`.
 
 ## Rules
 
@@ -16,7 +16,6 @@ Other references: `docs/handoff.md` (open work), `docs/project-status.md`, `docs
 - **Never touch production data or read secrets without asking.** That includes `.env`, `.env.local` and the owner's production settings file outside the repo.
 - **Write a failing test first**, then the fix. For auth, scanning or database behaviour, add or extend a real-mode test in `tests/e2e-real/`.
 - **Keep shared rules in one place** (see Lessons in `docs/known-issues.md`). Who may do what is only in `src/lib/auth/permissions.ts`.
-- **The owner writes code with Claude, not OpenCode/Muse.** Do not send this code to other model providers.
 - Plain, short wording in UI text and docs.
 
 ## Commands
