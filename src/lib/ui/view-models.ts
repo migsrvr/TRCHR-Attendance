@@ -156,7 +156,7 @@ export interface NeedsYouItemVM {
   subject: "correction" | "missing-day" | "session" | "scan";
   /** The office day the item is about. */
   dateIso: string;
-  /** Reason and proposal, e.g. "Missed clock-out · proposes Time out 18:05". */
+  /** Reason and proposal, e.g. "Missed Time out · proposes Time out 18:05". */
   detail: string;
   /** Jev has an advisory reading; shows the JEV tag. */
   jevRead: boolean;
@@ -506,7 +506,7 @@ export interface DtrDayVM {
   creditedMinutes: number;
   /** Sum of session lengths before policy (only when every session closed). */
   rawMinutes: number | null;
-  /** Policy explanation, e.g. "Capped at schedule". */
+  /** Policy explanation, e.g. "Trimmed to schedule". */
   note?: string;
   correction?: { status: StatusKind; href: string; label: string };
 }

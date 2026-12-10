@@ -7,7 +7,7 @@ import { getHrOverview } from "@/lib/ui/queries/hr";
 describe("OverviewView", () => {
   it("shows four KPIs with Waiting on HR in the attention color", async () => {
     const html = renderToStaticMarkup(<OverviewView data={await getHrOverview()} />);
-    for (const label of ["In office now", "Completed today", "Missing clock-out", "Waiting on HR"]) {
+    for (const label of ["In office now", "Done for today", "Missing Time out", "Waiting on HR"]) {
       expect(html).toContain(label);
     }
     expect(html).toMatch(/Waiting on HR<\/p><p[^>]*text-attn[^>]*>4<\/p>/);
@@ -25,7 +25,8 @@ describe("OverviewView", () => {
     expect(html).toMatch(/text-attn[^>]*>4d</);
     expect(html).toMatch(/text-muted-foreground[^>]*>3d</);
     expect(html.match(/>JEV</g)?.length).toBe(data.needsYou.filter((item) => item.jevRead).length);
-    expect(html.match(/Needs review/g)).toHaveLength(2);
+    expect(html.match(/Overdue \(3\+ days\)/g)).toHaveLength(1);
+    expect(html.match(/Held for review/g)).toHaveLength(1);
   });
 
   it("lists a flagged scan with its reasons and a link to the session", async () => {
@@ -59,7 +60,7 @@ describe("OverviewView", () => {
     const html = renderToStaticMarkup(<OverviewView data={await getHrOverview()} />);
     expect(html).toContain("At the office today");
     expect(html).toContain("since 08:57");
-    expect(html).toContain("Scan rejected");
+    expect(html).toContain("Refused scan");
     expect(html).toContain("View all 21 scans today");
   });
 

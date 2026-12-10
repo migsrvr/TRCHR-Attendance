@@ -8,30 +8,34 @@
 
 export type CorrectionReason = "missed_clock_out" | "missed_clock_in" | "technical_issue" | "wrong_action" | "other";
 
-/** Same keys as Jev's explanation categories, so HR sees one vocabulary. */
+/** Canonical plain-English reason labels shared across intern and HR screens. */
+export const REASON_LABELS: Record<CorrectionReason, string> = {
+  missed_clock_out: "Missed Time out",
+  missed_clock_in: "Missed Time in",
+  technical_issue: "Scan or GPS problem",
+  wrong_action: "Scanned wrong code",
+  other: "Other",
+};
+
+/** Alias kept for HR callers so intern and HR screens use identical wording. */
+export const HR_REASON_LABELS: Record<CorrectionReason, string> = REASON_LABELS;
+
+/** Same keys as Jev's explanation categories, so HR and interns see one vocabulary. */
 export const CORRECTION_REASONS: readonly { value: CorrectionReason; label: string }[] = [
-  { value: "missed_clock_out", label: "Forgot to scan OUT" },
-  { value: "missed_clock_in", label: "Forgot to scan IN" },
-  { value: "technical_issue", label: "Scan or location failed" },
-  { value: "wrong_action", label: "Scanned the wrong code" },
-  { value: "other", label: "Something else" },
+  { value: "missed_clock_out", label: REASON_LABELS.missed_clock_out },
+  { value: "missed_clock_in", label: REASON_LABELS.missed_clock_in },
+  { value: "technical_issue", label: REASON_LABELS.technical_issue },
+  { value: "wrong_action", label: REASON_LABELS.wrong_action },
+  { value: "other", label: REASON_LABELS.other },
 ];
 
 export function reasonLabel(reason: CorrectionReason): string {
-  return CORRECTION_REASONS.find((item) => item.value === reason)?.label ?? "Something else";
+  return REASON_LABELS[reason] ?? REASON_LABELS.other;
 }
 
-const HR_REASON_LABELS: Record<CorrectionReason, string> = {
-  missed_clock_out: "Missed clock-out",
-  missed_clock_in: "Missed clock-in",
-  technical_issue: "Technical issue",
-  wrong_action: "Wrong action",
-  other: "Other reason",
-};
-
-/** HR's shorter wording for the same reasons (matches Jev's categories on HR screens). */
+/** Plain-English wording for HR screens (unified with intern labels). */
 export function hrReasonLabel(reason: CorrectionReason): string {
-  return HR_REASON_LABELS[reason];
+  return HR_REASON_LABELS[reason] ?? HR_REASON_LABELS.other;
 }
 
 /** "You proposed Time out 18:05", or "Time in set to 09:10" once approved. */

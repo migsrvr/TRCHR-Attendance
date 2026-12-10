@@ -10,12 +10,12 @@ const table: Row[] = [
   [{ type: "session", value: "OPEN" }, "intern", { shape: "live", tone: "pend", label: "In office" }],
   [{ type: "session", value: "COMPLETE" }, "hr", { shape: "dot", tone: "settled", label: "Complete" }],
   [{ type: "session", value: "COMPLETE" }, "intern", { shape: "dot", tone: "settled", label: "Complete" }],
-  [{ type: "session", value: "REVIEW" }, "hr", { shape: "chip", tone: "attn", label: "Needs review" }],
+  [{ type: "session", value: "REVIEW" }, "hr", { shape: "chip", tone: "attn", label: "Held for review" }],
   [{ type: "session", value: "REVIEW" }, "intern", { shape: "ring", tone: "pend", label: "Waiting on HR" }],
-  [{ type: "session", value: "VOID" }, "hr", { shape: "ring", tone: "inactive", label: "Void" }],
-  [{ type: "session", value: "VOID" }, "intern", { shape: "ring", tone: "inactive", label: "Void" }],
+  [{ type: "session", value: "VOID" }, "hr", { shape: "ring", tone: "inactive", label: "Cancelled" }],
+  [{ type: "session", value: "VOID" }, "intern", { shape: "ring", tone: "inactive", label: "Cancelled" }],
   [{ type: "correction", value: "PENDING", ageWorkdays: 1 }, "hr", { shape: "chip", tone: "pend", label: "Pending" }],
-  [{ type: "correction", value: "PENDING", ageWorkdays: 3 }, "hr", { shape: "chip", tone: "attn", label: "Needs review" }],
+  [{ type: "correction", value: "PENDING", ageWorkdays: 3 }, "hr", { shape: "chip", tone: "attn", label: "Overdue (3+ days)" }],
   [{ type: "correction", value: "PENDING", ageWorkdays: 5 }, "intern", { shape: "ring", tone: "pend", label: "Waiting on HR" }],
   [{ type: "correction", value: "NEEDS_INFO" }, "hr", { shape: "ring", tone: "pend", label: "Waiting on intern" }],
   [{ type: "correction", value: "NEEDS_INFO" }, "intern", { shape: "chip", tone: "attn", label: "Reply needed" }],
@@ -23,10 +23,10 @@ const table: Row[] = [
   [{ type: "correction", value: "APPROVED" }, "intern", { shape: "dot", tone: "settled", label: "Approved" }],
   [{ type: "correction", value: "REJECTED" }, "hr", { shape: "dot", tone: "negative", label: "Rejected" }],
   [{ type: "correction", value: "REJECTED" }, "intern", { shape: "dot", tone: "negative", label: "Rejected" }],
-  [{ type: "correction", value: "SUPERSEDED" }, "hr", { shape: "ring", tone: "inactive", label: "Superseded" }],
+  [{ type: "correction", value: "SUPERSEDED" }, "hr", { shape: "ring", tone: "inactive", label: "Replaced" }],
   [{ type: "correction", value: "SUPERSEDED" }, "intern", { shape: "ring", tone: "inactive", label: "Replaced" }],
   [{ type: "scan", value: "ACCEPTED" }, "hr", { shape: "dot", tone: "settled", label: "Accepted" }],
-  [{ type: "scan", value: "REJECTED" }, "hr", { shape: "dot", tone: "negative", label: "Scan rejected" }],
+  [{ type: "scan", value: "REJECTED" }, "hr", { shape: "dot", tone: "negative", label: "Refused scan" }],
   [{ type: "scan", value: "UNCERTAIN" }, "hr", { shape: "dot", tone: "negative", label: "Location uncertain" }],
   [{ type: "account", value: "PENDING" }, "hr", { shape: "ring", tone: "pend", label: "Setup pending" }],
   [{ type: "account", value: "ACTIVE" }, "hr", { shape: "dot", tone: "settled", label: "Active" }],
@@ -74,7 +74,7 @@ describe("setup statuses", () => {
   it("draws drafts as waiting, active as settled and retired items muted", () => {
     expect(presentStatus({ type: "policy", value: "DRAFT" }, "hr")).toEqual({ shape: "ring", tone: "pend", label: "Draft" });
     expect(presentStatus({ type: "policy", value: "ACTIVE" }, "hr")).toEqual({ shape: "dot", tone: "settled", label: "Active" });
-    expect(presentStatus({ type: "policy", value: "SUPERSEDED" }, "hr")).toMatchObject({ shape: "ring", muted: true });
+    expect(presentStatus({ type: "policy", value: "SUPERSEDED" }, "hr")).toMatchObject({ shape: "ring", label: "Replaced", muted: true });
     expect(presentStatus({ type: "checkpoint", value: "REVOKED" }, "hr")).toMatchObject({ label: "Revoked", muted: true });
     expect(presentStatus({ type: "department", value: "INACTIVE" }, "hr")).toMatchObject({ label: "Inactive", muted: true });
   });

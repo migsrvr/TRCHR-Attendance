@@ -25,7 +25,7 @@ const receipt: ScanReceipt = {
 describe("StatusMark", () => {
   it("renders an attention chip with its label", () => {
     const html = renderToStaticMarkup(<StatusMark kind={{ type: "session", value: "REVIEW" }} audience="hr" />);
-    expect(html).toContain("Needs review");
+    expect(html).toContain("Held for review");
     expect(html).toContain("bg-attn-bg");
   });
 
@@ -186,7 +186,9 @@ describe("ScanSelfieView", () => {
       />,
     );
     expect(html).toContain("Take a quick selfie to save Time in");
-    expect(html).toContain("Wall QR OK");
+    expect(html).toContain("Step 2 of 2 · Selfie");
+    expect(html).toContain("Poster captured");
+    expect(html).toContain("TRCHR · Time in · Main entrance · IN");
     expect(html).toContain("Take selfie &amp; save Time in");
   });
 });

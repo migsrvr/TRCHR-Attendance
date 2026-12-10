@@ -127,15 +127,15 @@ export function ReviewsView({ data }: { data: ReviewQueueVM }) {
             options={[{ value: "", label: "All departments" }, ...data.departments.map((d) => ({ value: d, label: d }))]}
           />
           <label htmlFor="review-filter-jev" className="sr-only">
-            Jev reading
+            Suggested category
           </label>
           <AutoSubmitSelect
             id="review-filter-jev"
             name="jev"
             value={data.jev === "all" ? "" : data.jev}
             options={[
-              { value: "", label: "Any Jev reading" },
-              { value: "read", label: "Read by Jev" },
+              { value: "", label: "Any suggestion" },
+              { value: "read", label: "Suggested" },
               { value: "manual", label: "Manual review" },
             ]}
           />
@@ -158,7 +158,7 @@ export function ReviewsView({ data }: { data: ReviewQueueVM }) {
                     Request
                   </th>
                   <th scope="col" className={TH}>
-                    Jev reading
+                    Suggested category
                   </th>
                   <th scope="col" className={TH}>
                     Status
@@ -195,7 +195,7 @@ export function ReviewsView({ data }: { data: ReviewQueueVM }) {
       <section className="flex items-start gap-2.5 rounded-btn bg-pend-bg px-4 py-3">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-pend" />
         <p className="text-[13px] leading-[19px]">
-          Jev readings sort and label requests. They never approve, reject, or change hours. Every decision here is yours.
+          Suggested categories sort and label requests. They never approve, reject, or change hours. Every decision here is yours.
         </p>
       </section>
     </>

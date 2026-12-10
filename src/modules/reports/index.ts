@@ -299,7 +299,7 @@ export async function buildDtrPage(
             ...(partlyPending ? { partlyPending } : {}),
             creditedMinutes: state === "credited" ? (dayCredit?.creditedMinutes ?? 0) : 0,
             rawMinutes,
-            note: dayCredit?.capped ? "Daily cap applied" : dayCredit?.clipped ? "Clipped to schedule" : undefined,
+            note: dayCredit?.capped ? "Daily cap applied" : dayCredit?.clipped ? "Trimmed to schedule" : undefined,
             correction: corr
               ? {
                   status: { type: "correction", value: corr.status },

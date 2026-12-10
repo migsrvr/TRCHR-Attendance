@@ -6,9 +6,9 @@
 
 export const DTR_NOTES: Record<string, Record<string, string>> = {
   "ana-reyes": {
-    "2026-10-02": "Capped at schedule",
+    "2026-10-02": "Trimmed to schedule",
     "2026-10-06": "59-min gap · 1 min break added",
-    "2026-10-14": "Capped at schedule",
+    "2026-10-14": "Trimmed to schedule",
   },
 };
 

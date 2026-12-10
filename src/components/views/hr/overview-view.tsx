@@ -88,8 +88,8 @@ export function OverviewView({ data }: { data: HrOverviewVM }) {
       <KpiStrip
         items={[
           { label: "In office now", value: kpis.inOffice, sub: `of ${kpis.activeInterns} active interns` },
-          { label: "Completed today", value: kpis.completedToday, sub: "sessions closed with Time out" },
-          { label: "Missing clock-out", value: kpis.missingClockOut, sub: "open sessions from earlier days" },
+          { label: "Done for today", value: kpis.completedToday, sub: "scanned both IN and OUT" },
+          { label: "Missing Time out", value: kpis.missingClockOut, sub: "missing Time out from earlier days" },
           {
             label: "Waiting on HR",
             value: kpis.waitingOnHr,

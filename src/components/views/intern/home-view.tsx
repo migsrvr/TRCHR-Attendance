@@ -52,9 +52,9 @@ export function HomeView({ data }: { data: InternHomeVM }) {
 
         <p className="mt-3 text-[13px] leading-[19px]">
           {openSince
-            ? "Scan OUT before you leave. Today's hours count once the session is closed."
+            ? "Scan OUT before you leave. Today's hours count once you scan OUT."
             : scansToday
-              ? "Back in the office? Scan IN to start another session."
+              ? "Back in the office? Scan IN again."
               : "Scan the IN code at the entrance when you arrive."}
         </p>
 

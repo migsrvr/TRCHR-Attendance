@@ -736,7 +736,7 @@ export async function decideCorrection(input: DecideCorrectionInput): Promise<De
           afterValues: {
             status: nextStatus,
             requestVersion: updatedReq.requestVersion,
-            summary: `${nextStatus} correction for ${internship.intern.name} (${dateToIso(req.attendanceDate)})`,
+            summary: `${nextStatus === "APPROVED" ? "Approved" : nextStatus === "REJECTED" ? "Rejected" : "Asked for more info on"} correction for ${internship.intern.name} (${dateToIso(req.attendanceDate)})`,
           },
           correlationId: input.correlationId,
         });
@@ -1355,7 +1355,12 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
 
   const history = [
     ...req.reviews.map((rev) => ({
-      label: `HR ${rev.decision.toLowerCase().replace("_", " ")} by ${rev.reviewer.name}`,
+      label:
+        rev.decision === "APPROVE"
+          ? `Approved by ${rev.reviewer.name}`
+          : rev.decision === "REJECT"
+            ? `Rejected by ${rev.reviewer.name}`
+            : `More info requested by ${rev.reviewer.name}`,
       atLabel: `${formatShortDate(officeDateIso(rev.reviewedAtUtc, timeZone))} · ${formatClock(rev.reviewedAtUtc, timeZone)}`,
     })),
     {
@@ -1411,7 +1416,7 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
     ],
     jev,
     evidence,
-    evidenceNote: evidence.length === 0 ? `No scans recorded on ${formatShortDate(dateIso)}, accepted or rejected.` : undefined,
+    evidenceNote: evidence.length === 0 ? `No scans recorded on ${formatShortDate(dateIso)}, accepted or refused.` : undefined,
     history,
     decisionNote: req.reviews[0]?.note ?? undefined,
   };

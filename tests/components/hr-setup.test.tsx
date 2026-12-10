@@ -16,7 +16,23 @@ describe("OfficeSetupView", () => {
     expect(html).toContain('for="office-accuracy"');
     expect(html).toMatch(/id="office-radius"[^>]*value="60"|value="60"[^>]*id="office-radius"/);
     expect(html).toContain("[LATITUDE], [LONGITUDE]");
-    expect(html).toContain("whole accuracy circle sits inside the radius");
+    expect(html).toContain("clearly inside the office radius");
+    expect(html).toContain("Max GPS margin of error");
+    expect(html).toContain("Office Wi-Fi IP addresses");
+    expect(html).toContain("signed QR poster code");
+  });
+
+  it("hides Example values banner in live mode once office settings have been saved", async () => {
+    const data = await getOfficeSetup();
+    const savedHtml = renderToStaticMarkup(
+      <OfficeSetupView data={{ ...data, office: { ...data.office, settingsVersion: 2 } }} mock={false} />,
+    );
+    expect(savedHtml).not.toContain("Example values.");
+
+    const defaultHtml = renderToStaticMarkup(
+      <OfficeSetupView data={{ ...data, office: { ...data.office, settingsVersion: 1 } }} mock={false} />,
+    );
+    expect(defaultHtml).toContain("Example values.");
   });
 
   it("has a labelled office network field and offers the address HR is on now", async () => {
@@ -72,11 +88,23 @@ describe("OfficeSetupView", () => {
 });
 
 describe("PoliciesView", () => {
-  it("lists versions with Draft, Active and Superseded marks", async () => {
+  it("lists versions with Draft, Active and Replaced marks", async () => {
     const html = renderToStaticMarkup(<PoliciesView data={await getPolicies()} mock />);
-    for (const label of ["Draft", "Active", "Superseded"]) expect(html).toContain(label);
+    for (const label of ["Draft", "Active", "Replaced"]) expect(html).toContain(label);
     expect(html).toContain('href="/hr/setup/policies?version=2"');
     expect(html).toContain("1,214 sessions");
+  });
+
+  it("hides Example values banner in live mode once a newer policy version exists", async () => {
+    const data = await getPolicies();
+    const configuredHtml = renderToStaticMarkup(<PoliciesView data={data} mock={false} />);
+    expect(configuredHtml).not.toContain("Example values.");
+
+    const v1Only = data.versions.filter((v) => v.version === 1);
+    const defaultHtml = renderToStaticMarkup(
+      <PoliciesView data={{ ...data, versions: v1Only, selected: v1Only[0]!, base: null }} mock={false} />,
+    );
+    expect(defaultHtml).toContain("Example values.");
   });
 
   it("edits the draft, marks the changed rounding and works the example", async () => {

@@ -122,10 +122,10 @@ test.describe("Real mode: attendance", () => {
     // A click before the page has loaded its scripts does nothing, so retry until the address is in.
     await expect(async () => {
       await page.getByRole("button", { name: `Add this network (${OFFICE_IP})` }).click({ timeout: 2_000 });
-      await expect(page.getByLabel("Office Wi-Fi (internet addresses)")).toHaveValue(OFFICE_IP, { timeout: 1_000 });
+      await expect(page.getByLabel("Office Wi-Fi IP addresses")).toHaveValue(OFFICE_IP, { timeout: 1_000 });
     }).toPass();
     await page.getByRole("button", { name: "Save location" }).click();
-    await expect(page.getByText(/Saved as settings v\d+/)).toBeVisible();
+    await expect(page.getByText("Saved. New scans use these settings.")).toBeVisible();
 
     try {
       // The intern scans at the poster, but on mobile data.

@@ -40,12 +40,12 @@ export function scanWarningLabels(flags: unknown): string[] {
   if (f.sharedDeviceWarning === true) {
     warnings.push(
       typeof f.sharedWithInternName === "string"
-        ? `Shared device with ${f.sharedWithInternName} (<12h)`
-        : "Shared device detected (<12h)",
+        ? `Same phone used by ${f.sharedWithInternName} within 12 hours`
+        : "Same phone used by another intern within 12 hours",
     );
   }
   if (Array.isArray(f.gpsWarnings) && f.gpsWarnings.includes("ZERO_JITTER_COORDINATES")) {
-    warnings.push("Zero-jitter identical GPS coordinates");
+    warnings.push("Exact same GPS pin as before (possible fake GPS)");
   }
   return warnings;
 }

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { CORRECTION_REASONS, suggestReason, validateCorrection, type CorrectionDraft } from "@/lib/ui/correction-form";
+import {
+  CORRECTION_REASONS,
+  HR_REASON_LABELS,
+  hrReasonLabel,
+  REASON_LABELS,
+  reasonLabel,
+  suggestReason,
+  validateCorrection,
+  type CorrectionDraft,
+} from "@/lib/ui/correction-form";
 
 const today = "2026-10-19";
 
@@ -86,13 +95,18 @@ describe("suggestReason", () => {
 });
 
 describe("CORRECTION_REASONS", () => {
-  it("offers the five reasons from the design, matching Jev categories", () => {
-    expect(CORRECTION_REASONS.map((r) => r.value)).toEqual([
-      "missed_clock_out",
-      "missed_clock_in",
-      "technical_issue",
-      "wrong_action",
-      "other",
+  it("offers the five unified plain-English reasons across intern and HR screens", () => {
+    expect(CORRECTION_REASONS).toEqual([
+      { value: "missed_clock_out", label: "Missed Time out" },
+      { value: "missed_clock_in", label: "Missed Time in" },
+      { value: "technical_issue", label: "Scan or GPS problem" },
+      { value: "wrong_action", label: "Scanned wrong code" },
+      { value: "other", label: "Other" },
     ]);
+    expect(HR_REASON_LABELS).toEqual(REASON_LABELS);
+    for (const item of CORRECTION_REASONS) {
+      expect(reasonLabel(item.value)).toBe(item.label);
+      expect(hrReasonLabel(item.value)).toBe(item.label);
+    }
   });
 });

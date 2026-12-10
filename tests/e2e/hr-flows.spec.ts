@@ -75,7 +75,7 @@ test.describe("HR desktop flows", () => {
     await expect(page.getByLabel("Pin latitude")).toBeVisible();
     await page.getByLabel("Accept radius", { exact: true }).fill("75");
     await page.getByRole("button", { name: "Save location" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Saved as settings v4" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Saved. New scans use these settings." })).toBeVisible();
 
     // Add QR checkpoint
     await page.getByRole("button", { name: "Add checkpoint" }).click();

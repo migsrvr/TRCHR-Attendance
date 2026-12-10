@@ -14,7 +14,7 @@ import { roundingLabel, workdaysLabel } from "@/lib/ui/policy";
 import type { PoliciesVM, PolicyVersionVM } from "@/lib/ui/view-models";
 import { cn } from "@/lib/utils";
 
-const STATE_WORD = { DRAFT: "draft", ACTIVE: "active", SCHEDULED: "scheduled", SUPERSEDED: "superseded" } as const;
+const STATE_WORD = { DRAFT: "draft", ACTIVE: "active", SCHEDULED: "scheduled", SUPERSEDED: "replaced" } as const;
 
 const startsOn = (version: PolicyVersionVM) => `Starts ${formatShortDate(version.fromIso)}, ${version.fromIso.slice(0, 4)}`;
 
@@ -88,7 +88,11 @@ export function PoliciesView({
         actions={!hasDraft && canEdit ? <NewPolicyDraftButton fromVersion={latestVersion} mock={mock} /> : undefined}
       />
       {canEdit ? null : <ViewOnlyNote />}
-      <ExampleValuesBanner>These numbers are placeholders until HR confirms the office&apos;s real schedule, break and rounding rules.</ExampleValuesBanner>
+      {mock || data.versions.every((version) => version.version <= 1) ? (
+        <ExampleValuesBanner>
+          These numbers are placeholders until HR confirms the office&apos;s real schedule, break and rounding rules.
+        </ExampleValuesBanner>
+      ) : null}
 
       <div className="flex flex-wrap items-start gap-5">
         <Card labelledBy="versions-title" className="shrink grow basis-[280px]">

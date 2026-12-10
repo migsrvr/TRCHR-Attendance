@@ -30,7 +30,8 @@ import { workdaysBetween, workdaysSoFar } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { behindPaceRows, finishingSoonRows, paceDeltaMinutes } from "@/lib/ui/hours";
 import { isOnOfficeNetwork } from "@/lib/geo/office-network";
-import { scanWarningLabels } from "@/lib/ui/scan-flags";
+import { formatSessionRevision } from "@/lib/ui/revision-format";
+import { scanRefusalLabel, scanWarningLabels } from "@/lib/ui/scan-flags";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { REVIEW_THRESHOLD_WORKDAYS, type StatusKind } from "@/lib/ui/status";
 import { clockToMinutes } from "@/lib/ui/timeline";
@@ -1720,7 +1721,7 @@ export async function listSessionsByDay(filters: {
         qrLabel: formatCheckpointLabel(scan.checkpoint.name, scan.actionSnapshot),
         distanceM: Math.round(ev?.distanceMeters ?? 0),
         accepted: scan.validationStatus === "ACCEPTED",
-        rejectReason: scan.validationStatus !== "ACCEPTED" ? scan.validationStatus : undefined,
+        rejectReason: scanRefusalLabel(scan.validationStatus, scan.validationFlags),
         // Serve photos via lazy HR-authenticated binary endpoint instead of inlining Base64 in RSC HTML.
         photoDataUrl: ev?.hasSelfie ? scanPhotoUrl(scan.id, "selfie") : undefined,
         wallPosterDataUrl: ev?.hasWallPoster ? scanPhotoUrl(scan.id, "wall") : undefined,
@@ -1763,8 +1764,7 @@ export async function listSessionsByDay(filters: {
       revisions: detailRevisions.map((rev) => ({
         label: `Approved by ${rev.review.reviewer.name}`,
         atLabel: `${formatShortDate(officeDateIso(rev.appliedAtUtc, timeZone))} · ${formatClock(rev.appliedAtUtc, timeZone)}`,
-        before: JSON.stringify(rev.beforeValues),
-        after: JSON.stringify(rev.afterValues),
+        ...formatSessionRevision(rev.beforeValues, rev.afterValues, timeZone),
       })),
       correction: openCorr ? { label: "Open the request", href: `/hr/reviews/${openCorr.id}` } : undefined,
       canAskForCorrection: hasReview && !openCorr,

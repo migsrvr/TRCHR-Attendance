@@ -45,7 +45,9 @@ describe("AttendanceView", () => {
     expect(html).toContain("HR only");
     expect(html).toContain("16:10:07");
     expect(html).toContain("Oct 17 · 00:40");
-    expect(html).toContain("raw, not credited");
+    expect(html).toContain("before break &amp; schedule");
+    expect(html).toContain("Recorded hours");
+    expect(html).not.toContain("session v");
     expect(html).toContain("Ask Luis for a correction");
     expect(html).toContain('href="/hr/attendance"');
     expect(html).toMatch(/aria-current="true"[^>]*data-attendance-row/);
@@ -89,9 +91,9 @@ describe("AttendanceView", () => {
     expect(html).not.toContain("Mark checked");
   });
 
-  it("lists revisions from an approved correction", async () => {
+  it("lists approved changes from an approved correction", async () => {
     const html = renderToStaticMarkup(<AttendanceView data={await getAttendance({ session: "sess-ana-oct13" })} mock />);
-    expect(html).toContain("Revisions");
+    expect(html).toContain("Approved changes");
     expect(html).toContain("Not recorded");
     expect(html).toContain("09:10");
     expect(html).toContain('href="/hr/reviews/corr-oct13"');

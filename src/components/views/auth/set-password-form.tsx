@@ -106,7 +106,9 @@ export function SetPasswordForm({ link, token, mock }: { link: SetupLinkVM | nul
             ? `Hi ${link.firstName}. HR sent you a link to reset your password. Once you save, your old password stops working.`
             : isIntern && link.department && link.startDateIso
               ? `HR set up your internship: ${link.department}, starting ${formatShortDate(link.startDateIso)}. Choose a password to finish your account.`
-              : "Your HR account is ready. Choose a password to finish setting it up."}
+              : link.role === "IT"
+                ? "Your IT account is ready. Choose a password to finish setting it up."
+                : "Your HR account is ready. Choose a password to finish setting it up."}
         </p>
       </div>
 

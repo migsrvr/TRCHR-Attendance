@@ -4,7 +4,7 @@
  * may import this file.
  *
  * Agrees with the other fixtures: Ana's days are her History, today's rows
- * are the Overview's "At the office today", the two missing clock-outs are
+ * are the Overview's "At the office today", the two missing Time outs are
  * the Overview KPI, and rows with requests link to the Reviews fixtures.
  * Luis's after-midnight session is on Fri Oct 16 (the canvas used a Sunday).
  */

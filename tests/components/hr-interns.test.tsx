@@ -92,7 +92,7 @@ describe("InternProfileView", () => {
   it("lists the last 7 days with the held Oct 15 marked", async () => {
     const html = renderToStaticMarkup(<InternProfileView data={(await getInternProfile("ana-reyes"))!} mock />);
     expect(html).toContain("Thu, Oct 15");
-    expect(html).toContain("Needs review");
+    expect(html).toContain("Overdue (3+ days)");
     expect(html).toContain('href="/hr/reviews/corr-oct15"');
     expect(html).toContain("23h 32m");
     expect(html).toContain("approved correction");

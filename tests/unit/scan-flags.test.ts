@@ -34,8 +34,13 @@ describe("scanWarningLabels", () => {
         sharedWithInternName: "Ana Cruz",
         gpsWarnings: ["ZERO_JITTER_COORDINATES"],
       }),
-    ).toEqual(["Shared device with Ana Cruz (<12h)", "Zero-jitter identical GPS coordinates"]);
-    expect(scanWarningLabels({ sharedDeviceWarning: true })).toEqual(["Shared device detected (<12h)"]);
+    ).toEqual([
+      "Same phone used by Ana Cruz within 12 hours",
+      "Exact same GPS pin as before (possible fake GPS)",
+    ]);
+    expect(scanWarningLabels({ sharedDeviceWarning: true })).toEqual([
+      "Same phone used by another intern within 12 hours",
+    ]);
   });
 
   it("names the office Wi-Fi and refused-tries flags", () => {

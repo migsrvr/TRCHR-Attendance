@@ -18,7 +18,9 @@ describe("ReportsView", () => {
     expect(html.match(/<input type="radio"[^>]*name="period"/g)).toHaveLength(4);
     expect(html).not.toContain("1st–15th");
     expect(html).toMatch(/<legend[^>]*>Include<\/legend>/);
-    expect(html).toContain("Each session on its own line");
+    expect(html).toContain("Report options");
+    expect(html).toContain("Show each Time in/out pair separately");
+    expect(html).toContain("Include total time before deductions");
     expect(html).toContain("Update preview");
   });
 
@@ -31,8 +33,8 @@ describe("ReportsView", () => {
     expect(html).toContain("Oct 15 is not in the total yet.");
     expect(html).toContain('href="/hr/reviews/corr-oct15"');
     expect(html).toMatch(/08:58–12:01<br\/>13:00–17:30/);
-    expect(html).toContain("Capped at schedule");
-    expect(html).toContain("Needs review");
+    expect(html).toContain("Trimmed to schedule");
+    expect(html).toContain("Overdue (3+ days)");
     expect(html).toContain("Total credited");
   });
 

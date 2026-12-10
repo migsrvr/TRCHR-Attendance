@@ -17,7 +17,8 @@ describe("ReviewsView", () => {
 
   it("has exactly one overdue chip among corrections, plus the held session", async () => {
     const html = renderToStaticMarkup(<ReviewsView data={await getReviewQueue({ tab: "you" })} />);
-    expect(html.match(/Needs review/g)).toHaveLength(2);
+    expect(html.match(/Overdue \(3\+ days\)/g)).toHaveLength(1);
+    expect(html.match(/Held for review/g)).toHaveLength(1);
     expect(html).toContain('href="/hr/reviews/corr-oct15"');
     expect(html).toContain("Add Time out");
     expect(html).toContain("Manual review");
@@ -40,8 +41,8 @@ describe("ReviewsView", () => {
 describe("ReviewDetailView", () => {
   it("highlights only the changed value and shows both timelines", async () => {
     const html = renderToStaticMarkup(<ReviewDetailView data={(await getReviewDetail("corr-oct15"))!} mock />);
-    expect(html).toContain("Missed clock-out · Oct 15");
-    expect(html).toContain("request version 3");
+    expect(html).toContain("Missed Time out · Oct 15");
+    expect(html).not.toContain("request version 3");
     expect(html.match(/data-changed="true"/g)).toHaveLength(1);
     expect(html).toMatch(/data-changed="true"[^>]*bg-pend-bg[^>]*text-pend[^>]*>18:05</);
     expect(html).toContain("Not recorded");
@@ -65,10 +66,14 @@ describe("ReviewDetailView", () => {
     for (const label of ["Ask for more info", "Reject", "Approve correction"]) expect(html).toContain(label);
   });
 
-  it("labels Jev as advisory with the version it read, and shows HR-only evidence", async () => {
+  it("shows suggested category as advisory with percentage scores, and shows HR-only evidence", async () => {
     const html = renderToStaticMarkup(<ReviewDetailView data={(await getReviewDetail("corr-oct15"))!} mock />);
+    expect(html).toContain("Suggested category");
     expect(html).toContain("Advisory only");
-    expect(html).toContain("Reads request version 3");
+    expect(html).toContain("91% match");
+    expect(html).toContain("Details completeness");
+    expect(html).toContain("78%");
+    expect(html).not.toContain("jev-1.13.0");
     expect(html).toContain("HR only");
     expect(html).toContain("09:04:12");
     expect(html).toMatch(/role="img"[^>]*aria-label="[^"]*18 metres[^"]*inside the 60 metre radius/);

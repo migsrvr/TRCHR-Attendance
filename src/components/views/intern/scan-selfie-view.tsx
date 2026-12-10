@@ -89,7 +89,7 @@ export function ScanSelfieView({
     if (capturing) return;
     setCapturing(true);
     try {
-      const watermarkText = `TRCHR · ${action} · ${new Date().toISOString().slice(0, 19)}Z · ${intentId.slice(0, 8)}`;
+      const watermarkText = `TRCHR · ${actionLabel} · ${new Date().toISOString().slice(0, 19)}Z · ${intentId.slice(0, 8)}`;
       const frame = await captureSelfie({ video: videoRef.current, cameraOff, watermarkText });
       setNotReady(!frame);
       if (frame) onConfirm(frame);
@@ -104,7 +104,7 @@ export function ScanSelfieView({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Step 2 of 2 · Presence check
+              Step 2 of 2 · Selfie
             </p>
             <h1 className="mt-0.5 text-[18px] font-semibold leading-6 tracking-[-0.01em]">
               Take a quick selfie to save {actionLabel}
@@ -124,7 +124,7 @@ export function ScanSelfieView({
                 alt="Captured wall QR poster"
                 className="h-12 w-16 rounded border border-border object-cover"
               />
-              <span className="mt-0.5 block text-[10px] font-medium text-settled">Wall QR OK</span>
+              <span className="mt-0.5 block text-[10px] font-medium text-settled">Poster captured</span>
             </div>
           ) : null}
         </div>
@@ -148,7 +148,7 @@ export function ScanSelfieView({
             />
           )}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/65 px-3 py-1.5 font-mono text-[11px] text-white">
-            TRCHR · {action} · {checkpointName}
+            TRCHR · {actionLabel} · {checkpointName}
           </div>
         </div>
 

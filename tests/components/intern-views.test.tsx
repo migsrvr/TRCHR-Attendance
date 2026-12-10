@@ -66,7 +66,7 @@ describe("CorrectionsView", () => {
   it("lists open and decided requests with the right status and outcome", async () => {
     const html = renderToStaticMarkup(<CorrectionsView data={await getInternCorrections()} />);
     expect(html).toContain('href="/corrections/new"');
-    expect(html).toContain("Thu, Oct 15 · Forgot to scan OUT");
+    expect(html).toContain("Thu, Oct 15 · Missed Time out");
     expect(html).toContain("You proposed Time out");
     expect(html).toContain("Waiting on HR");
     expect(html).toContain("+7h 35m");

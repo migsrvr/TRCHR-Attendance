@@ -234,7 +234,7 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
           action="/hr/reports"
           className="flex min-w-0 shrink grow basis-[280px] flex-col gap-4 rounded-card border border-border bg-card p-5 shadow-card"
         >
-          <h3 className="font-heading text-base font-semibold uppercase leading-[22px] tracking-[0.02em]">Report scope</h3>
+          <h3 className="font-heading text-base font-semibold uppercase leading-[22px] tracking-[0.02em]">Report options</h3>
           <input type="hidden" name="options" value="1" />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="dtr-subject" className="text-[13px] font-semibold leading-[18px]">
@@ -257,9 +257,9 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-[13px] font-semibold leading-[18px]">Include</legend>
             {[
-              { name: "each", label: "Each session on its own line", checked: scope.eachSession },
+              { name: "each", label: "Show each Time in/out pair separately", checked: scope.eachSession },
               { name: "pending", label: "Pending and held items", checked: scope.includePending },
-              { name: "raw", label: "Raw elapsed time, labelled", checked: scope.includeRaw },
+              { name: "raw", label: "Include total time before deductions", checked: scope.includeRaw },
             ].map((option) => (
               <label key={option.name} className="flex min-h-8 items-center gap-2.5 text-[13px] leading-[18px]">
                 <input type="checkbox" name={option.name} value="1" defaultChecked={option.checked} className="size-4 accent-primary" />

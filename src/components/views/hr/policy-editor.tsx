@@ -212,7 +212,7 @@ export function PolicyEditor({
                 onChange={(event) => update({ gapCountsTowardBreak: event.target.checked })}
                 className="size-4 accent-primary"
               />
-              A gap between scanned sessions in that window counts toward the break
+              Count time out during the break window toward the required break
             </label>
             {errors.breakMinutes || errors.breakWindow ? (
               <p className="text-xs font-medium text-attn">{errors.breakMinutes ?? errors.breakWindow}</p>
@@ -264,7 +264,7 @@ export function PolicyEditor({
         <div className={ROW}>
           <RowLabel title="After midnight" />
           <p className="text-[13px] leading-[19px] text-muted-foreground">
-            Sessions that end on the next day are held for review with no credit. This can&apos;t be changed in this release.
+            Sessions that end on the next day are held for review with no credit. Overnight scans always require HR review.
           </p>
         </div>
       </div>
