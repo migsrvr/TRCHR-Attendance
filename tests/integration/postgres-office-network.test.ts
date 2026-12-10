@@ -230,6 +230,8 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL office network check", () => {
     const item = (await checks.listFlaggedScanItems("Asia/Manila")).find((i) => i.internName === intern.name);
     expect(item).toMatchObject({ subject: "scan", detail: "Not on office Wi-Fi" });
     expect(item?.href).toContain("/hr/attendance?session=");
+    // The overview builds with flagged scans in the list.
+    expect((await attendance.getHrTodayOverview()).needsYou.length).toBeGreaterThan(0);
 
     await checks.markScanChecked({ actorId: hrUserId, scanId, correlationId: randomUUID() });
     const after = await lastAcceptedFlags(intern.internshipId);
@@ -237,8 +239,7 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL office network check", () => {
     expect(after.flags.needsHrCheck).toBeUndefined();
     expect(await countWaitingOnHr()).toBe(waitingBefore - 1);
     expect((await checks.listFlaggedScanItems("Asia/Manila")).find((i) => i.internName === intern.name)).toBeUndefined();
-    // The overview still builds with flagged scans in the list.
-    expect((await attendance.getHrTodayOverview()).needsYou.length).toBeGreaterThan(0);
+    expect((await attendance.getHrTodayOverview()).needsYou.find((i) => i.id === scanId)).toBeUndefined();
     expect(
       await prisma.auditEvent.count({ where: { action: "attendance.scan_flag_checked", resourceId: scanId } }),
     ).toBe(1);

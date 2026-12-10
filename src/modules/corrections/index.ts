@@ -22,6 +22,7 @@ import { can } from "@/lib/auth/permissions";
 import type { ActiveInternActor, AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { invalidateHoursCache } from "@/lib/db/hours-cache";
+import { pickPolicyInEffect } from "@/lib/db/policy-in-effect";
 import { AppError } from "@/lib/http/errors";
 import { canonicalPayloadHash, getDbErrorCode, withTransientDbRetry } from "@/lib/http/guard";
 import { hrReasonLabel, type CorrectionReason, type RecordedDay } from "@/lib/ui/correction-form";
@@ -123,6 +124,13 @@ function initialsOf(name: string): string {
     .map((part) => part[0]!.toUpperCase())
     .slice(0, 2)
     .join("");
+}
+
+function resolvePolicyAt<T extends { status: string; version: number; effectiveFromUtc: Date }>(
+  policiesDesc: readonly T[],
+  at: Date,
+): T | null {
+  return pickPolicyInEffect(policiesDesc, at) ?? policiesDesc.at(-1) ?? null;
 }
 
 async function enqueueReviewJob(
@@ -938,24 +946,29 @@ export async function getCorrectionDetailForIntern(
   };
 
   let estimatedCreditMinutes: number | null = null;
-  const policyRow =
-    req.session?.policyVersion ??
-    (await prisma.attendancePolicyVersion.findFirst({
-      where: { officeId: actor.internship.officeId, status: "PUBLISHED" },
-      orderBy: { version: "desc" },
-    }));
   const effIn = req.proposedTimeInUtc ?? req.session?.effectiveTimeInUtc ?? null;
   const effOut = req.proposedTimeOutUtc ?? req.session?.effectiveTimeOutUtc ?? null;
-  if (policyRow && effIn && effOut && effOut > effIn) {
-    try {
-      const calc = calculateDailyCredit(
-        [{ timeInUtc: effIn, timeOutUtc: effOut }],
-        parseStoredPolicy(policyRow),
-        { attendanceDate: dateIso, timeZone },
+  if (effIn && effOut && effOut > effIn) {
+    const policyRow =
+      req.session?.policyVersion ??
+      resolvePolicyAt(
+        await prisma.attendancePolicyVersion.findMany({
+          where: { officeId: actor.internship.officeId, status: "PUBLISHED" },
+          orderBy: { version: "desc" },
+        }),
+        effIn,
       );
-      estimatedCreditMinutes = calc.creditedMinutes;
-    } catch {
-      estimatedCreditMinutes = null;
+    if (policyRow) {
+      try {
+        const calc = calculateDailyCredit(
+          [{ timeInUtc: effIn, timeOutUtc: effOut }],
+          parseStoredPolicy(policyRow),
+          { attendanceDate: dateIso, timeZone },
+        );
+        estimatedCreditMinutes = calc.creditedMinutes;
+      } catch {
+        estimatedCreditMinutes = null;
+      }
     }
   }
 
@@ -1172,7 +1185,7 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
           department: { select: { name: true } },
           office: {
             include: {
-              policyVersions: { where: { status: "PUBLISHED" }, orderBy: { version: "desc" }, take: 1 },
+              policyVersions: { where: { status: "PUBLISHED" }, orderBy: { version: "desc" } },
             },
           },
           sessions: { where: { status: "COMPLETE" }, include: { policyVersion: true } },
@@ -1191,14 +1204,21 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
   const todayIso = officeDateIso(new Date(), timeZone);
   const dateIso = dateToIso(req.attendanceDate);
 
-  const policyRow = req.session?.policyVersion ?? req.internship.office.policyVersions[0];
-  const parsedPolicy = policyRow ? parseStoredPolicy(policyRow) : null;
-  const uiRules = policyRow ? policyToUiRules(policyRow) : null;
-
   const recordedIn = req.session?.effectiveTimeInUtc ?? null;
   const recordedOut = req.session?.effectiveTimeOutUtc ?? null;
   const proposedIn = req.proposedTimeInUtc ?? recordedIn;
   const proposedOut = req.proposedTimeOutUtc ?? recordedOut;
+
+  const sameDayPolicy = req.internship.sessions.find((s) => dateToIso(s.attendanceDate) === dateIso)?.policyVersion;
+  const policyRow =
+    req.session?.policyVersion ??
+    sameDayPolicy ??
+    resolvePolicyAt(
+      req.internship.office.policyVersions,
+      proposedIn ?? officeLocalToUtc(dateIso, "00:00", timeZone),
+    );
+  const parsedPolicy = policyRow ? parseStoredPolicy(policyRow) : null;
+  const uiRules = policyRow ? policyToUiRules(policyRow) : null;
 
   let recordedCredited = 0;
   if (parsedPolicy && req.session?.status === "COMPLETE" && recordedIn && recordedOut) {
