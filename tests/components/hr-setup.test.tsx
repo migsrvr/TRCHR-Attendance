@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import { AuditLogView } from "@/components/views/hr/audit-log-view";
 import { DepartmentsView } from "@/components/views/hr/departments-view";
+import { HolidaysView } from "@/components/views/hr/holidays-view";
 import { OfficeSetupView } from "@/components/views/hr/office-setup-view";
 import { PoliciesView } from "@/components/views/hr/policies-view";
-import { getAuditLog, getDepartments, getOfficeSetup, getPolicies } from "@/lib/ui/queries/hr";
+import { allowedFor } from "@/lib/auth/permissions";
+import { getAuditLog, getDepartments, getHolidaysSetup, getOfficeSetup, getPolicies } from "@/lib/ui/queries/hr";
 
 describe("OfficeSetupView", () => {
   it("marks example values and has labelled radius and accuracy inputs", async () => {
@@ -16,7 +18,23 @@ describe("OfficeSetupView", () => {
     expect(html).toContain('for="office-accuracy"');
     expect(html).toMatch(/id="office-radius"[^>]*value="60"|value="60"[^>]*id="office-radius"/);
     expect(html).toContain("[LATITUDE], [LONGITUDE]");
-    expect(html).toContain("whole accuracy circle sits inside the radius");
+    expect(html).toContain("clearly inside the office radius");
+    expect(html).toContain("Max GPS margin of error");
+    expect(html).toContain("Office Wi-Fi IP addresses");
+    expect(html).toContain("signed QR poster code");
+  });
+
+  it("hides Example values banner in live mode once office settings have been saved", async () => {
+    const data = await getOfficeSetup();
+    const savedHtml = renderToStaticMarkup(
+      <OfficeSetupView data={{ ...data, office: { ...data.office, settingsVersion: 2 } }} mock={false} />,
+    );
+    expect(savedHtml).not.toContain("Example values.");
+
+    const defaultHtml = renderToStaticMarkup(
+      <OfficeSetupView data={{ ...data, office: { ...data.office, settingsVersion: 1 } }} mock={false} />,
+    );
+    expect(defaultHtml).toContain("Example values.");
   });
 
   it("has a labelled office network field and offers the address HR is on now", async () => {
@@ -72,11 +90,23 @@ describe("OfficeSetupView", () => {
 });
 
 describe("PoliciesView", () => {
-  it("lists versions with Draft, Active and Superseded marks", async () => {
+  it("lists versions with Draft, Active and Replaced marks", async () => {
     const html = renderToStaticMarkup(<PoliciesView data={await getPolicies()} mock />);
-    for (const label of ["Draft", "Active", "Superseded"]) expect(html).toContain(label);
+    for (const label of ["Draft", "Active", "Replaced"]) expect(html).toContain(label);
     expect(html).toContain('href="/hr/setup/policies?version=2"');
     expect(html).toContain("1,214 sessions");
+  });
+
+  it("hides Example values banner in live mode once a newer policy version exists", async () => {
+    const data = await getPolicies();
+    const configuredHtml = renderToStaticMarkup(<PoliciesView data={data} mock={false} />);
+    expect(configuredHtml).not.toContain("Example values.");
+
+    const v1Only = data.versions.filter((v) => v.version === 1);
+    const defaultHtml = renderToStaticMarkup(
+      <PoliciesView data={{ ...data, versions: v1Only, selected: v1Only[0]!, base: null }} mock={false} />,
+    );
+    expect(defaultHtml).toContain("Example values.");
   });
 
   it("edits the draft, marks the changed rounding and works the example", async () => {
@@ -109,6 +139,39 @@ describe("DepartmentsView", () => {
     expect(html).toContain("+1 setting up");
     expect(html).toContain('for="department-name"');
     expect(html).toContain("Departments can&#x27;t be deleted");
+  });
+});
+
+describe("HolidaysView", () => {
+  it("lists office holidays by year with PH preset loader, type badges, actions, and labelled add form", async () => {
+    const html = renderToStaticMarkup(<HolidaysView data={await getHolidaysSetup()} mock />);
+    expect(html).toContain("Holidays");
+    expect(html).toContain("Load PH holidays for 2026");
+    expect(html).toContain("17 holidays in 2026");
+    expect(html).toContain("Independence Day");
+    expect(html).toContain("Regular holiday");
+    expect(html).toContain("Special non-working day");
+    expect(html).toContain("Office closure");
+    expect(html).toContain("Eid al-Fitr");
+    expect(html).toContain('for="holiday-date"');
+    expect(html).toContain('for="holiday-name"');
+    expect(html).toContain('for="holiday-type"');
+    expect(html).toContain(">Edit<");
+    expect(html).toContain(">Delete<");
+  });
+
+  it("renders empty state when a year has no holidays and view-only notice for IT", async () => {
+    const data = await getHolidaysSetup();
+    const emptyHtml = renderToStaticMarkup(<HolidaysView data={{ ...data, holidays: [] }} mock />);
+    expect(emptyHtml).toContain("No holidays listed for 2026");
+    expect(emptyHtml).toContain("Load PH holidays for 2026");
+
+    const itHtml = renderToStaticMarkup(<HolidaysView data={data} mock allow={allowedFor("IT")} />);
+    expect(itHtml).toContain("View only.");
+    expect(itHtml).not.toContain("Load PH holidays");
+    expect(itHtml).not.toContain("Add holiday");
+    expect(itHtml).not.toContain(">Edit<");
+    expect(itHtml).not.toContain(">Delete<");
   });
 });
 

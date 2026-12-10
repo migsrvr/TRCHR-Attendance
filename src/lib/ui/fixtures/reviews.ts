@@ -32,8 +32,8 @@ function waitingRow(id: string, department: string, request: ReviewRowVM["reques
 }
 
 export const REVIEW_ROWS: ReviewRowVM[] = [
-  waitingRow("corr-oct15", "Marketing", { label: "Add Time out", value: "18:05" }, "Missed clock-out"),
-  waitingRow("corr-paolo-oct16", "Sales Ops", { label: "Change Time in to", value: "08:40" }, "Technical issue"),
+  waitingRow("corr-oct15", "Marketing", { label: "Add Time out", value: "18:05" }, "Missed Time out"),
+  waitingRow("corr-paolo-oct16", "Sales Ops", { label: "Change Time in to", value: "08:40" }, "Scan or GPS problem"),
   waitingRow("corr-bea-oct14", "Finance", { label: "Missing day", value: "09:00–18:00" }, null),
   waitingRow("sess-luis-oct16", "Sales Ops", { label: "Time out after midnight", value: "00:40" }, null),
   {
@@ -43,7 +43,7 @@ export const REVIEW_ROWS: ReviewRowVM[] = [
     department: "Marketing",
     dateIso: "2026-10-16",
     request: { label: "Add Time in", value: "09:10" },
-    jevCategory: "Missed clock-in",
+    jevCategory: "Missed Time in",
     status: { type: "correction", value: "NEEDS_INFO" },
     ageDays: 2,
     tab: "intern",
@@ -55,7 +55,7 @@ export const REVIEW_ROWS: ReviewRowVM[] = [
     department: "IT",
     dateIso: "2026-10-14",
     request: { label: "Scanned IN instead of OUT" },
-    jevCategory: "Wrong action",
+    jevCategory: "Scanned wrong code",
     status: { type: "correction", value: "NEEDS_INFO" },
     ageDays: 5,
     tab: "intern",
@@ -67,7 +67,7 @@ export const REVIEW_ROWS: ReviewRowVM[] = [
     department: ANA.department,
     dateIso: "2026-10-13",
     request: { label: "Add Time in", value: "09:10" },
-    jevCategory: "Missed clock-in",
+    jevCategory: "Missed Time in",
     status: { type: "correction", value: "APPROVED" },
     ageDays: 1,
     tab: "decided",
@@ -79,7 +79,7 @@ export const REVIEW_ROWS: ReviewRowVM[] = [
     department: ANA.department,
     dateIso: "2026-09-22",
     request: { label: "Missing day", value: "09:00–18:00" },
-    jevCategory: "Technical issue",
+    jevCategory: "Scan or GPS problem",
     status: { type: "correction", value: "REJECTED" },
     ageDays: 1,
     tab: "decided",
@@ -140,7 +140,7 @@ export const REVIEW_DETAILS: Record<string, ReviewDetailVM> = {
     version: 3,
     recorded: { timeIn: "09:04", timeOut: null, creditedMinutes: 0 },
     proposed: { timeIn: "09:04", timeOut: "18:05", creditedMinutes: 481 },
-    jev: { status: "read", category: "Missed clock-out", categoryScore: 0.91, detailsScore: 0.78, version: 3, model: "jev-1.13.0", atLabel: "Oct 17, 9:14 AM" },
+    jev: { status: "read", category: "Missed Time out", categoryScore: 0.91, detailsScore: 0.78, version: 3, model: "jev-1.13.0", atLabel: "Oct 17, 9:14 AM" },
     evidence: [{ action: "Time in", time: "09:04:12", qrLabel: ENTRANCE_IN, distanceM: 18, radiusM: 60, accuracyM: 12, accepted: true }],
     evidenceNote: "No Time out scan on Oct 15, accepted or rejected.",
     history: [
@@ -154,7 +154,7 @@ export const REVIEW_DETAILS: Record<string, ReviewDetailVM> = {
     version: 2,
     recorded: { timeIn: null, timeOut: "17:45", creditedMinutes: 0 },
     proposed: { timeIn: "09:10", timeOut: "17:45", creditedMinutes: 455 },
-    jev: { status: "read", category: "Missed clock-in", categoryScore: 0.9, detailsScore: 0.85, version: 1, model: "jev-1.13.0", atLabel: "Oct 13, 6:01 PM" },
+    jev: { status: "read", category: "Missed Time in", categoryScore: 0.9, detailsScore: 0.85, version: 1, model: "jev-1.13.0", atLabel: "Oct 13, 6:01 PM" },
     evidence: [{ action: "Time out", time: "17:45:31", qrLabel: ENTRANCE_OUT, distanceM: 22, radiusM: 60, accuracyM: 10, accepted: true }],
     evidenceNote: "No Time in scan on Oct 13, accepted or rejected.",
     history: [
@@ -167,7 +167,7 @@ export const REVIEW_DETAILS: Record<string, ReviewDetailVM> = {
     version: 2,
     recorded: { timeIn: null, timeOut: null, creditedMinutes: 0 },
     proposed: { timeIn: "09:00", timeOut: "18:00", creditedMinutes: 480 },
-    jev: { status: "read", category: "Technical issue", categoryScore: 0.71, detailsScore: 0.4, version: 1, model: "jev-1.12.2", atLabel: "Sep 22, 7:13 PM" },
+    jev: { status: "read", category: "Scan or GPS problem", categoryScore: 0.71, detailsScore: 0.4, version: 1, model: "jev-1.12.2", atLabel: "Sep 22, 7:13 PM" },
     evidence: [{ action: "Time in", time: "09:03:40", qrLabel: ENTRANCE_IN, distanceM: 41, radiusM: 60, accuracyM: 95, accepted: false }],
     evidenceNote: "The 09:03 scan was rejected: location accuracy ±95 m, needed ±25 m or better.",
     history: [
@@ -201,7 +201,7 @@ export const REVIEW_DETAILS: Record<string, ReviewDetailVM> = {
         body: "The scanner wouldn't open when I arrived at 8:40, so I scanned again after the morning huddle.",
       },
     ],
-    jev: { status: "read", category: "Technical issue", categoryScore: 0.84, detailsScore: 0.66, version: 1, model: "jev-1.13.0", atLabel: "Oct 16, 9:44 AM" },
+    jev: { status: "read", category: "Scan or GPS problem", categoryScore: 0.84, detailsScore: 0.66, version: 1, model: "jev-1.13.0", atLabel: "Oct 16, 9:44 AM" },
     evidence: [
       { action: "Time in", time: "09:22:05", qrLabel: ENTRANCE_IN, distanceM: 15, radiusM: 60, accuracyM: 9, accepted: true },
       { action: "Time out", time: "18:01:12", qrLabel: ENTRANCE_OUT, distanceM: 20, radiusM: 60, accuracyM: 11, accepted: true },
@@ -271,7 +271,7 @@ export const REVIEW_DETAILS: Record<string, ReviewDetailVM> = {
         body: "Did anyone see you arrive? A name is enough.",
       },
     ],
-    jev: { status: "read", category: "Missed clock-in", categoryScore: 0.88, detailsScore: 0.52, version: 1, model: "jev-1.13.0", atLabel: "Oct 16, 6:14 PM" },
+    jev: { status: "read", category: "Missed Time in", categoryScore: 0.88, detailsScore: 0.52, version: 1, model: "jev-1.13.0", atLabel: "Oct 16, 6:14 PM" },
     evidence: [{ action: "Time out", time: "18:00:22", qrLabel: ENTRANCE_OUT, distanceM: 24, radiusM: 60, accuracyM: 14, accepted: true }],
     evidenceNote: "No Time in scan on Oct 16, accepted or rejected.",
     history: [
@@ -307,7 +307,7 @@ export const REVIEW_DETAILS: Record<string, ReviewDetailVM> = {
         body: "The second IN scan was at 18:03. Can you confirm that was you leaving, not coming back in?",
       },
     ],
-    jev: { status: "read", category: "Wrong action", categoryScore: 0.93, detailsScore: 0.81, version: 1, model: "jev-1.13.0", atLabel: "Oct 14, 6:22 PM" },
+    jev: { status: "read", category: "Scanned wrong code", categoryScore: 0.93, detailsScore: 0.81, version: 1, model: "jev-1.13.0", atLabel: "Oct 14, 6:22 PM" },
     evidence: [
       { action: "Time in", time: "09:02:44", qrLabel: ENTRANCE_IN, distanceM: 12, radiusM: 60, accuracyM: 8, accepted: true },
       { action: "Time in", time: "18:03:10", qrLabel: ENTRANCE_IN, distanceM: 16, radiusM: 60, accuracyM: 10, accepted: true },

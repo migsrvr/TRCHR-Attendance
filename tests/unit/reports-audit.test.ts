@@ -6,6 +6,7 @@ import { isWeekend, workdaysBetween } from "@/lib/ui/dtr";
 const prisma = {
   $transaction: vi.fn(async (work: (client: unknown) => unknown) => work(prisma)),
   office: { findFirst: vi.fn() },
+  holiday: { findMany: vi.fn() },
   department: { findMany: vi.fn() },
   internship: { findMany: vi.fn() },
   auditEvent: { count: vi.fn(), findMany: vi.fn(), create: vi.fn() },
@@ -30,6 +31,7 @@ beforeEach(() => {
     policyVersions: [{ version: 1, scheduleRules: { workdays: [1, 2, 3, 4, 5, 6] }, breakRules: [], creditRules: {} }],
   });
   prisma.department.findMany.mockResolvedValue([{ id: "d", name: "Sales", active: true }]);
+  prisma.holiday.findMany.mockResolvedValue([]);
 });
 
 afterEach(() => vi.useRealTimers());

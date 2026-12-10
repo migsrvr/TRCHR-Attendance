@@ -62,9 +62,8 @@ function JevCard({
   return (
     <Card labelledBy="jev-title">
       <div className="flex items-start justify-between gap-3 px-5 pb-3 pt-5">
-        <h3 id="jev-title" className="flex items-baseline gap-2 text-sm font-semibold leading-5">
-          <span className="text-[11px] font-semibold tracking-[0.06em] text-settled">JEV</span>
-          Reading
+        <h3 id="jev-title" className="text-sm font-semibold leading-5">
+          Suggested category
         </h3>
         <span className="text-xs leading-4 text-muted-foreground">Advisory only</span>
       </div>
@@ -74,46 +73,46 @@ function JevCard({
             <p className="text-xs leading-4 text-muted-foreground">Category</p>
             <p className="mt-0.5 flex items-baseline justify-between gap-2 text-sm font-semibold leading-5">
               {jev.category}
-              <span className="font-mono text-xs font-medium text-muted-foreground">{jev.categoryScore.toFixed(2)}</span>
+              <span className="font-mono text-xs font-medium text-muted-foreground">
+                {Math.round(jev.categoryScore * 100)}% match
+              </span>
             </p>
           </div>
           <div>
             <p className="flex justify-between gap-2 text-xs leading-4 text-muted-foreground">
-              Required details present<span className="font-mono text-foreground">{jev.detailsScore.toFixed(2)}</span>
+              Details completeness<span className="font-mono text-foreground">{Math.round(jev.detailsScore * 100)}%</span>
             </p>
             <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-track">
               <div className="h-full rounded-full bg-settled" style={{ width: `${Math.round(jev.detailsScore * 100)}%` }} />
             </div>
           </div>
           <p className="border-t border-hairline pt-3 text-xs leading-[18px] text-muted-foreground">
-            Reads request version {jev.version} · {jev.model} · {jev.atLabel}. Jev can&apos;t confirm where {firstName} was or
-            check times.
-            {jev.version < data.version ? ` ${firstName} changed the request after this reading.` : ""}
+            Checked {jev.atLabel}. This suggestion can&apos;t confirm where {firstName} was or check times.
+            {jev.version < data.version ? ` ${firstName} updated the request after this reading.` : ""}
           </p>
         </div>
       ) : jev.status === "pending" ? (
         <div className="px-5 pb-5">
           <p className="text-sm font-semibold leading-5">Reading…</p>
           <p className="mt-1 text-xs leading-[18px] text-muted-foreground">
-            Jev is evaluating request version {data.version}. You can decide manually anytime without waiting.
+            Reading the request. You can decide manually anytime without waiting.
           </p>
         </div>
       ) : jev.status === "superseded" ? (
         <div className="flex flex-col gap-2.5 px-5 pb-5">
           <div>
-            <p className="text-xs leading-4 text-muted-foreground">Prior category (superseded)</p>
+            <p className="text-xs leading-4 text-muted-foreground">Previous reading (outdated)</p>
             <p className="mt-0.5 text-sm font-medium leading-5 text-muted-foreground line-through">{jev.category}</p>
           </div>
           <p className="border-t border-hairline pt-2.5 text-xs leading-[18px] text-muted-foreground">
-            Covers request version {jev.version} · {jev.model} · {jev.atLabel}. {firstName} updated the request to version{" "}
-            {data.version}; a fresh reading is queued.
+            Checked {jev.atLabel}. {firstName} updated the request; a fresh reading is queued.
           </p>
         </div>
       ) : (
         <div className="px-5 pb-5">
           <p className="text-sm font-semibold leading-5">Manual review</p>
           <p className="mt-1 text-xs leading-[18px] text-muted-foreground">
-            Jev couldn&apos;t read this request, so it has no category. Decide from the explanation and the scans.
+            No suggested category is available for this request. Decide from the explanation and the scans.
           </p>
           {jev.canRetry && open && canRetry ? <JevRetryButton correctionId={data.id} mock={mock} /> : null}
         </div>
@@ -188,10 +187,12 @@ function EvidenceCard({ data, showPhotos }: { data: ReviewDetailVM; showPhotos: 
                 />
               ) : null}
               <div className="min-w-0 text-xs leading-4 text-muted-foreground">
-                <p className="font-medium text-settled">In-app camera verified</p>
-                {scan.photoSha256 ? (
-                  <p className="truncate font-mono text-[11px]">sha256:{scan.photoSha256.slice(0, 12)}</p>
-                ) : null}
+                <p
+                  className="font-medium text-settled"
+                  title={scan.photoSha256 ? `SHA-256: ${scan.photoSha256.slice(0, 16)}…` : undefined}
+                >
+                  Live photo checked
+                </p>
               </div>
             </div>
           ) : null}
@@ -248,7 +249,7 @@ export function ReviewDetailView({
             <StatusMark kind={data.status} audience="hr" />
           </div>
           <p className="mt-1 text-sm leading-[21px] text-muted-foreground">
-            {data.internName} · {data.department} · submitted {data.submittedLabel} · request version {data.version}
+            {data.internName} · {data.department} · submitted {data.submittedLabel}
           </p>
         </div>
         <ButtonLink href={`/hr/interns/${data.internId}`} variant="outline">

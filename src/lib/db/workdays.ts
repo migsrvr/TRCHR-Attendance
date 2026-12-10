@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { getCachedOfficeMetadata } from "@/lib/db/cache";
+import { type CachedHoliday, getCachedOfficeHolidays, getCachedOfficeMetadata } from "@/lib/db/cache";
 import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere, workdaysOfSchedule } from "@/lib/db/policy-in-effect";
 import { DEFAULT_WORKDAYS } from "@/lib/ui/dtr";
 
@@ -19,4 +19,23 @@ export async function getOfficeWorkdays(officeId?: string): Promise<readonly num
     select: { scheduleRules: true },
   });
   return workdaysOfSchedule(policy?.scheduleRules);
+}
+
+/** Cached holiday list for `officeId` (or the primary office when omitted). Fails open to []. */
+export async function getOfficeHolidays(officeId?: string): Promise<readonly CachedHoliday[]> {
+  const targetOfficeId = officeId ?? (await getCachedOfficeMetadata())?.id;
+  if (!targetOfficeId) return [];
+  return getCachedOfficeHolidays(targetOfficeId);
+}
+
+/** Map of `"YYYY-MM-DD"` -> `CachedHoliday` for `officeId` (or primary office). */
+export async function getOfficeHolidayMap(officeId?: string): Promise<Map<string, CachedHoliday>> {
+  const holidays = await getOfficeHolidays(officeId);
+  return new Map(holidays.map((holiday) => [holiday.date, holiday]));
+}
+
+/** Set of `"YYYY-MM-DD"` holiday dates for `officeId` (or primary office). */
+export async function getOfficeHolidayDates(officeId?: string): Promise<Set<string>> {
+  const holidays = await getOfficeHolidays(officeId);
+  return new Set(holidays.map((holiday) => holiday.date));
 }

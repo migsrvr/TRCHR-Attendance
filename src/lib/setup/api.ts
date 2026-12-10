@@ -3,9 +3,11 @@
  * Every change is written to the audit log server-side.
  */
 
+import { getPhHolidayPresets, type HolidayTypeValue } from "@/lib/holidays/ph-presets";
 import { sendJson, serverErrorMessage, type ApiResult } from "@/lib/http/client-fetch";
 import type { PolicyRules } from "@/lib/ui/policy";
 import { QR_KEYS_NOT_SET_MESSAGE, SCHEMA_BEHIND_MESSAGE } from "@/lib/ui/setup-messages";
+import type { HolidayVM } from "@/lib/ui/view-models";
 
 export type { ApiResult };
 
@@ -36,6 +38,19 @@ export interface CreatedCheckpoint {
   expiresIso: string;
 }
 
+export interface SaveHolidayInput {
+  date: string;
+  name: string;
+  type: HolidayTypeValue;
+}
+
+export interface LoadPhHolidaysResponse {
+  year: number;
+  added: number;
+  skipped: number;
+  holidays: HolidayVM[];
+}
+
 export interface SetupApi {
   saveOffice(input: SaveOfficeInput): Promise<ApiResult<{ settingsVersion: number }>>;
   createCheckpoint(input: CreateCheckpointInput): Promise<ApiResult<CreatedCheckpoint>>;
@@ -53,6 +68,10 @@ export interface SetupApi {
   addDepartment(name: string): Promise<ApiResult<{ id: string }>>;
   renameDepartment(id: string, name: string): Promise<ApiResult<{ id: string }>>;
   setDepartmentActive(id: string, active: boolean): Promise<ApiResult<{ active: boolean }>>;
+  createHoliday(input: SaveHolidayInput): Promise<ApiResult<HolidayVM>>;
+  updateHoliday(id: string, input: SaveHolidayInput): Promise<ApiResult<HolidayVM>>;
+  deleteHoliday(id: string): Promise<ApiResult<{ id: string }>>;
+  loadPhHolidays(year: number): Promise<ApiResult<LoadPhHolidaysResponse>>;
 }
 
 const MESSAGES: Record<string, string> = {
@@ -67,6 +86,11 @@ const MESSAGES: Record<string, string> = {
   INVALID_NETWORK: "Check the office Wi-Fi addresses: one internet address or range per line.",
   INVALID_POLICY: "Check the policy fields.",
   INVALID_DATE: "Check the date it applies from.",
+  DUPLICATE_HOLIDAY: "A holiday is already listed on that date.",
+  HOLIDAY_NOT_FOUND: "That holiday could not be found. Refresh the page and try again.",
+  INVALID_NAME: "Enter a holiday name (1 to 100 characters).",
+  INVALID_HOLIDAY_TYPE: "Choose Regular holiday, Special non-working day, or Office closure.",
+  INVALID_YEAR: "Choose a valid year.",
   QR_KEYS_NOT_SET: QR_KEYS_NOT_SET_MESSAGE,
   SCHEMA_BEHIND: SCHEMA_BEHIND_MESSAGE,
 };
@@ -93,6 +117,9 @@ const FIELD_NAMES: Record<string, string> = {
   timezone: "the time zone",
   allowedNetworks: "the office Wi-Fi addresses",
   name: "the name",
+  date: "the date",
+  type: "the holiday type",
+  year: "the year",
   action: "Time in or Time out",
   expiresInDays: "the days the code is valid",
 };
@@ -124,8 +151,8 @@ export function setupErrorMessage(status: number, body: unknown): string {
   return knownSetupError(status, body) ?? serverErrorMessage(status, body);
 }
 
-function send<T>(url: string, body: unknown, method: "POST" | "PATCH" = "POST"): Promise<ApiResult<T>> {
-  return sendJson<T>(url, { method, body, known: knownSetupError });
+function send<T>(url: string, body: unknown, method: "POST" | "PATCH" | "DELETE" = "POST"): Promise<ApiResult<T>> {
+  return sendJson<T>(url, { method, ...(body !== undefined ? { body } : {}), known: knownSetupError });
 }
 
 export function createHttpSetupApi(base = "/api/v1/hr"): SetupApi {
@@ -148,13 +175,21 @@ export function createHttpSetupApi(base = "/api/v1/hr"): SetupApi {
     renameDepartment: (id, name) => send(`${base}/departments/${encodeURIComponent(id)}`, { name }, "PATCH"),
     setDepartmentActive: (id, active) =>
       send(`${base}/departments/${encodeURIComponent(id)}/status`, { active }, "POST"),
+    createHoliday: (input) => send(`${base}/holidays`, input, "POST"),
+    updateHoliday: (id, input) => send(`${base}/holidays/${encodeURIComponent(id)}`, input, "PATCH"),
+    deleteHoliday: (id) => send(`${base}/holidays/${encodeURIComponent(id)}`, undefined, "DELETE"),
+    loadPhHolidays: (year) => send(`${base}/holidays/presets`, { year }, "POST"),
   };
 }
 
 /** Development stand-in when USE_MOCK_APIS=1. */
-export function createMockSetupApi(options: { delayMs?: number; existingNames?: string[] } = {}): SetupApi {
+export function createMockSetupApi(
+  options: { delayMs?: number; existingNames?: string[]; existingHolidays?: readonly HolidayVM[] } = {},
+): SetupApi {
   const { delayMs = 600 } = options;
   const names = new Set((options.existingNames ?? []).map((name) => name.toLowerCase()));
+  const holidays: HolidayVM[] = [...(options.existingHolidays ?? [])];
+  let holidaySeq = 1;
   const wait = () => new Promise((resolve) => setTimeout(resolve, delayMs));
   const taken = (name: string) => names.has(name.trim().toLowerCase());
   return {
@@ -220,6 +255,61 @@ export function createMockSetupApi(options: { delayMs?: number; existingNames?: 
     async setDepartmentActive(_id, active) {
       await wait();
       return { ok: true, value: { active } };
+    },
+    async createHoliday(input) {
+      await wait();
+      if (holidays.some((row) => row.date === input.date)) {
+        return { ok: false, message: MESSAGES.DUPLICATE_HOLIDAY! };
+      }
+      const created: HolidayVM = {
+        id: `hol-${input.date}-${holidaySeq++}`,
+        date: input.date,
+        name: input.name.trim(),
+        type: input.type,
+      };
+      holidays.push(created);
+      return { ok: true, value: created };
+    },
+    async updateHoliday(id, input) {
+      await wait();
+      const index = holidays.findIndex((row) => row.id === id);
+      if (index === -1) return { ok: false, message: MESSAGES.HOLIDAY_NOT_FOUND! };
+      if (holidays.some((row) => row.id !== id && row.date === input.date)) {
+        return { ok: false, message: MESSAGES.DUPLICATE_HOLIDAY! };
+      }
+      const updated: HolidayVM = { id, date: input.date, name: input.name.trim(), type: input.type };
+      holidays[index] = updated;
+      return { ok: true, value: updated };
+    },
+    async deleteHoliday(id) {
+      await wait();
+      const index = holidays.findIndex((row) => row.id === id);
+      if (index !== -1) holidays.splice(index, 1);
+      return { ok: true, value: { id } };
+    },
+    async loadPhHolidays(year) {
+      await wait();
+      const presets = getPhHolidayPresets(year);
+      const existingDates = new Set(holidays.filter((h) => h.date.startsWith(`${year}-`)).map((h) => h.date));
+      let added = 0;
+      for (const preset of presets) {
+        if (existingDates.has(preset.date)) continue;
+        holidays.push({
+          id: `hol-${preset.date}-${holidaySeq++}`,
+          date: preset.date,
+          name: preset.name,
+          type: preset.type,
+        });
+        existingDates.add(preset.date);
+        added++;
+      }
+      const yearHolidays = holidays
+        .filter((h) => h.date.startsWith(`${year}-`))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      return {
+        ok: true,
+        value: { year, added, skipped: presets.length - added, holidays: yearHolidays },
+      };
     },
   };
 }

@@ -13,7 +13,7 @@ import type { AttendanceSessionStatus, Prisma } from "@prisma/client";
 
 import type { ActiveInternActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
-import { getCachedDepartments, getCachedOfficeMetadata } from "@/lib/db/cache";
+import { type CachedHoliday, getCachedDepartments, getCachedOfficeMetadata } from "@/lib/db/cache";
 import { evaluateLocation, haversineDistanceMeters, type LatLng } from "@/lib/geo/distance";
 import { AppError } from "@/lib/http/errors";
 import { canonicalPayloadHash, getDbErrorCode, withTransientDbRetry } from "@/lib/http/guard";
@@ -23,14 +23,15 @@ import { QrVerificationError, verifyQrCredential } from "@/lib/qr/verifier";
 import type { TodaySummary } from "@/lib/scan/api";
 import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere } from "@/lib/db/policy-in-effect";
 import { getCreditedMinutesByInternship, invalidateHoursCache } from "@/lib/db/hours-cache";
-import { getOfficeWorkdays } from "@/lib/db/workdays";
+import { getOfficeHolidayMap, getOfficeWorkdays } from "@/lib/db/workdays";
 import { pageLimit } from "@/lib/http/page-limit";
 import { hrProposalLabel } from "@/lib/ui/correction-form";
-import { workdaysBetween, workdaysSoFar } from "@/lib/ui/dtr";
+import { isWeekend, isWorkday, workdaysBetween, workdaysSoFar } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { behindPaceRows, finishingSoonRows, paceDeltaMinutes } from "@/lib/ui/hours";
 import { isOnOfficeNetwork } from "@/lib/geo/office-network";
-import { scanWarningLabels } from "@/lib/ui/scan-flags";
+import { formatSessionRevision } from "@/lib/ui/revision-format";
+import { scanRefusalLabel, scanWarningLabels } from "@/lib/ui/scan-flags";
 import type { ScanContext } from "@/lib/ui/queries/intern";
 import { REVIEW_THRESHOLD_WORKDAYS, type StatusKind } from "@/lib/ui/status";
 import { clockToMinutes } from "@/lib/ui/timeline";
@@ -1066,8 +1067,9 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
   const todayIso = officeDateIso(now, timeZone);
   const nowClock = formatClock(now, timeZone);
 
-  const [workdayList, sessions, openCorr, latestPolicy] = await Promise.all([
+  const [workdayList, holidayMap, sessions, openCorr, latestPolicy] = await Promise.all([
     getOfficeWorkdays(actor.internship.officeId),
+    getOfficeHolidayMap(actor.internship.officeId),
     prisma.attendanceSession.findMany({
       where: { internshipId: actor.internship.id },
       include: { policyVersion: true },
@@ -1082,6 +1084,8 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
       orderBy: POLICY_IN_EFFECT_ORDER,
     }),
   ]);
+  const holidayDates = new Set(holidayMap.keys());
+  const todayHolidayRow = holidayMap.get(todayIso);
 
   const credits = aggregateDayCredits(
     sessions.map((s) => ({
@@ -1128,7 +1132,7 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
       endDateIso: actor.internship.endDate ? dateToIso(actor.internship.endDate) : null,
       workdaysLeft:
         actor.internship.endDate && dateToIso(actor.internship.endDate) >= todayIso
-          ? workdaysBetween(todayIso, dateToIso(actor.internship.endDate), workdayList)
+          ? workdaysBetween(todayIso, dateToIso(actor.internship.endDate), workdayList, holidayDates)
           : 0,
     },
     openCorrection: openCorr
@@ -1141,6 +1145,9 @@ export async function getInternHomeData(actor: ActiveInternActor): Promise<Inter
               ? "HR asked for details"
               : `Sent ${formatShortDate(officeDateIso(openCorr.submittedAtUtc, timeZone))}`,
         }
+      : null,
+    todayHoliday: todayHolidayRow
+      ? { date: todayHolidayRow.date, name: todayHolidayRow.name, type: todayHolidayRow.type }
       : null,
   };
 }
@@ -1156,8 +1163,9 @@ export async function getInternHistoryData(
   const fromIso = `${monthIso}-01`;
   const toIso = `${monthIso}-${String(lastDay).padStart(2, "0")}`;
 
-  const [workdayList, sessions, corrections] = await Promise.all([
+  const [workdayList, holidayMap, sessions, corrections] = await Promise.all([
     getOfficeWorkdays(actor.internship.officeId),
+    getOfficeHolidayMap(actor.internship.officeId),
     prisma.attendanceSession.findMany({
       where: {
         internshipId: actor.internship.id,
@@ -1181,6 +1189,7 @@ export async function getInternHistoryData(
       orderBy: { submittedAtUtc: "desc" },
     }),
   ]);
+  const holidayDates = new Set(holidayMap.keys());
 
   const credits = aggregateDayCredits(
     sessions.map((s) => ({
@@ -1207,14 +1216,19 @@ export async function getInternHistoryData(
     if (!corrByDate.has(iso)) corrByDate.set(iso, c);
   }
 
-  // Past workdays with no record are listed too, so a correction can be filed for them.
+  // Past workdays with no record are listed so a correction can be filed;
+  // office holidays on scheduled workdays are listed as holiday rows instead.
   const startIso = dateToIso(actor.internship.startDate);
   const endIso = actor.internship.endDate ? dateToIso(actor.internship.endDate) : null;
   const unrecorded: string[] = [];
   for (let date = new Date(`${fromIso}T00:00:00Z`); date.getUTCMonth() === month - 1; date.setUTCDate(date.getUTCDate() + 1)) {
     const iso = dateToIso(date);
-    if (iso < startIso || iso >= todayIso || (endIso && iso > endIso)) continue;
-    if (workdaysBetween(iso, iso, workdayList) > 0) unrecorded.push(iso);
+    if (iso < startIso || iso > todayIso || (endIso && iso > endIso)) continue;
+    if (holidayMap.has(iso)) {
+      if (!isWeekend(iso, workdayList)) unrecorded.push(iso);
+      continue;
+    }
+    if (iso < todayIso && isWorkday(iso, workdayList, holidayDates)) unrecorded.push(iso);
   }
 
   const allDateKeys = Array.from(new Set([...byDate.keys(), ...corrByDate.keys(), ...unrecorded])).sort((a, b) =>
@@ -1224,6 +1238,19 @@ export async function getInternHistoryData(
   const days: HistoryDayVM[] = allDateKeys.map((iso) => {
     const daySessions = byDate.get(iso) ?? [];
     const corr = corrByDate.get(iso);
+    const holiday = holidayMap.get(iso);
+
+    if (daySessions.length === 0 && !corr && holiday) {
+      return {
+        dateIso: iso,
+        sessions: [],
+        creditedMinutes: null,
+        kind: "holiday",
+        holidayName: holiday.name,
+        holidayType: holiday.type,
+      };
+    }
+
     const hasOpen = daySessions.some((s) => s.status === "OPEN");
     const hasReview = daySessions.some((s) => s.status === "REVIEW");
     const hasComplete = daySessions.some((s) => s.status === "COMPLETE");
@@ -1242,10 +1269,11 @@ export async function getInternHistoryData(
       kind: hasOpen ? "open" : hasReview ? "incomplete" : hasComplete ? "complete" : "none",
       corrected,
       correction: corr ? { id: corr.id, status: corr.status } : undefined,
+      ...(holiday ? { holidayName: holiday.name, holidayType: holiday.type } : {}),
     };
   });
 
-  const workdays = workdaysSoFar(fromIso, toIso, todayIso, workdayList, { startIso, endIso });
+  const workdays = workdaysSoFar(fromIso, toIso, todayIso, workdayList, { startIso, endIso }, holidayDates);
 
   return {
     identity: {
@@ -1305,6 +1333,7 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
     heldSessions,
     todayScans,
     flaggedScanItems,
+    holidayMap,
   ] = await Promise.all([
     activeInternshipsQuery,
     // Cached totals, keyed by the internships asked for.
@@ -1380,12 +1409,15 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
       },
     }),
     listFlaggedScanItems(timeZone, now, NEEDS_YOU_SHOWN),
+    office?.id ? getOfficeHolidayMap(office.id) : Promise.resolve(new Map<string, CachedHoliday>()),
   ]);
+  const holidayDates = new Set(holidayMap.keys());
+  const todayHolidayRow = holidayMap.get(todayIso);
 
   const needsYou: NeedsYouItemVM[] = [
     ...pendingCorrections.map((c): NeedsYouItemVM => {
       const ageDays = Math.max(0, Math.floor((now.getTime() - c.submittedAtUtc.getTime()) / (24 * 60 * 60 * 1000)));
-      const ageWorkdays = workdaysBetween(officeDateIso(c.submittedAtUtc, timeZone), todayIso);
+      const ageWorkdays = workdaysBetween(officeDateIso(c.submittedAtUtc, timeZone), todayIso, workdayList, holidayDates);
       const dateIso = dateToIso(c.attendanceDate);
       return {
         id: c.id,
@@ -1454,6 +1486,7 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
         endIso,
         todayIso,
         workdays: workdayList,
+        holidayDates,
       }),
     };
   });
@@ -1477,6 +1510,9 @@ export async function getHrTodayOverview(): Promise<HrOverviewVM> {
     scansToday: todayScans,
     behindPace: behindPaceRows(hoursRows),
     finishingSoon: finishingSoonRows(hoursRows),
+    todayHoliday: todayHolidayRow
+      ? { date: todayHolidayRow.date, name: todayHolidayRow.name, type: todayHolidayRow.type }
+      : null,
   };
 }
 
@@ -1512,25 +1548,30 @@ export async function listSessionsByDay(filters: {
   const needle = query.toLowerCase();
 
   const departmentById = new Map(departments.map((d) => [d.id, d.name]));
+  const workdayList = office?.workdays ?? (await getOfficeWorkdays(office?.id));
 
   // Phase 1 (Projection-Only List Query): count scans via _count without pulling
   // megabytes of locationEvidence Base64 photo blobs or revisions for unselected rows.
-  const sessions = await prisma.attendanceSession.findMany({
-    where: {
-      attendanceDate: {
-        gte: new Date(`${fromIso}T00:00:00Z`),
-        lte: new Date(`${toIso}T00:00:00Z`),
+  const [sessions, holidayMap] = await Promise.all([
+    prisma.attendanceSession.findMany({
+      where: {
+        attendanceDate: {
+          gte: new Date(`${fromIso}T00:00:00Z`),
+          lte: new Date(`${toIso}T00:00:00Z`),
+        },
+        ...(filters.internId ? { internship: { internUserId: filters.internId } } : {}),
       },
-      ...(filters.internId ? { internship: { internUserId: filters.internId } } : {}),
-    },
-    include: {
-      policyVersion: true,
-      internship: { include: { intern: { select: { id: true, name: true } } } },
-      _count: { select: { scans: true } },
-      corrections: { where: { status: { in: ["PENDING", "NEEDS_INFO"] } }, orderBy: { submittedAtUtc: "desc" }, take: 1 },
-    },
-    orderBy: [{ attendanceDate: "desc" }, { effectiveTimeInUtc: "asc" }],
-  });
+      include: {
+        policyVersion: true,
+        internship: { include: { intern: { select: { id: true, name: true } } } },
+        _count: { select: { scans: true } },
+        corrections: { where: { status: { in: ["PENDING", "NEEDS_INFO"] } }, orderBy: { submittedAtUtc: "desc" }, take: 1 },
+      },
+      orderBy: [{ attendanceDate: "desc" }, { effectiveTimeInUtc: "asc" }],
+    }),
+    office?.id ? getOfficeHolidayMap(office.id) : Promise.resolve(new Map<string, CachedHoliday>()),
+  ]);
+  const holidayDates = new Set(holidayMap.keys());
 
   // Group by attendanceDate -> internshipId
   const dayMap = new Map<string, Map<string, typeof sessions>>();
@@ -1580,14 +1621,14 @@ export async function listSessionsByDay(filters: {
       const rowStatus: StatusKind = hasReview
         ? { type: "session", value: "REVIEW" }
         : openCorr
-          ? {
-              type: "correction",
-              value: openCorr.status,
-              ageWorkdays:
-                openCorr.status === "PENDING"
-                  ? workdaysBetween(officeDateIso(openCorr.submittedAtUtc, timeZone), todayIso)
-                  : 0,
-            }
+            ? {
+                type: "correction",
+                value: openCorr.status,
+                ageWorkdays:
+                  openCorr.status === "PENDING"
+                    ? workdaysBetween(officeDateIso(openCorr.submittedAtUtc, timeZone), todayIso, workdayList, holidayDates)
+                    : 0,
+              }
           : hasOpen
             ? { type: "session", value: "OPEN" }
             : { type: "session", value: "COMPLETE" };
@@ -1652,10 +1693,12 @@ export async function listSessionsByDay(filters: {
     }
 
     if (rows.length > 0) {
+      const holiday = holidayMap.get(dateIso);
       days.push({
         dateIso,
         isToday: dateIso === todayIso,
         scans: scanCount,
+        ...(holiday ? { holidayName: holiday.name } : {}),
         rows,
       });
     }
@@ -1720,7 +1763,7 @@ export async function listSessionsByDay(filters: {
         qrLabel: formatCheckpointLabel(scan.checkpoint.name, scan.actionSnapshot),
         distanceM: Math.round(ev?.distanceMeters ?? 0),
         accepted: scan.validationStatus === "ACCEPTED",
-        rejectReason: scan.validationStatus !== "ACCEPTED" ? scan.validationStatus : undefined,
+        rejectReason: scanRefusalLabel(scan.validationStatus, scan.validationFlags),
         // Serve photos via lazy HR-authenticated binary endpoint instead of inlining Base64 in RSC HTML.
         photoDataUrl: ev?.hasSelfie ? scanPhotoUrl(scan.id, "selfie") : undefined,
         wallPosterDataUrl: ev?.hasWallPoster ? scanPhotoUrl(scan.id, "wall") : undefined,
@@ -1763,8 +1806,7 @@ export async function listSessionsByDay(filters: {
       revisions: detailRevisions.map((rev) => ({
         label: `Approved by ${rev.review.reviewer.name}`,
         atLabel: `${formatShortDate(officeDateIso(rev.appliedAtUtc, timeZone))} · ${formatClock(rev.appliedAtUtc, timeZone)}`,
-        before: JSON.stringify(rev.beforeValues),
-        after: JSON.stringify(rev.afterValues),
+        ...formatSessionRevision(rev.beforeValues, rev.afterValues, timeZone),
       })),
       correction: openCorr ? { label: "Open the request", href: `/hr/reviews/${openCorr.id}` } : undefined,
       canAskForCorrection: hasReview && !openCorr,

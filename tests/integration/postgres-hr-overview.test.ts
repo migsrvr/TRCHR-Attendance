@@ -26,8 +26,9 @@ const HOUR_MS = 60 * 60 * 1000;
 /**
  * Queries the Overview may send in this test. Measured: 24 before `perf/hr-overview`
  * (plus 3 more counts for the page frame's Reviews badge), 16 after (the badge
- * shares the Overview's counts). On Vercel the office data and the hours totals
- * usually come from the 60 s cache, which saves 3 more.
+ * shares the Overview's counts), and 17 after adding the office holidays query.
+ * On Vercel the office data, holidays, and hours totals usually come from the
+ * 60 s cache, which saves 4 more.
  */
 const OVERVIEW_QUERY_LIMIT = 17;
 

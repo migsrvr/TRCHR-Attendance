@@ -75,7 +75,7 @@ test.describe("HR desktop flows", () => {
     await expect(page.getByLabel("Pin latitude")).toBeVisible();
     await page.getByLabel("Accept radius", { exact: true }).fill("75");
     await page.getByRole("button", { name: "Save location" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Saved as settings v4" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Saved. New scans use these settings." })).toBeVisible();
 
     // Add QR checkpoint
     await page.getByRole("button", { name: "Add checkpoint" }).click();
@@ -116,6 +116,20 @@ test.describe("HR desktop flows", () => {
     // Policies
     await page.goto("/hr/setup/policies");
     await expect(page.getByRole("heading", { level: 2, name: "Attendance policies" })).toBeVisible();
+
+    // Holidays add & delete
+    await page.goto("/hr/setup/holidays");
+    await expect(page.getByRole("heading", { level: 2, name: "Holidays" })).toBeVisible();
+    await page.getByLabel("Date", { exact: true }).fill("2026-07-15");
+    await page.getByLabel("Name", { exact: true }).fill("Typhoon suspension");
+    await page.getByLabel("Type", { exact: true }).selectOption("OFFICE_CLOSURE");
+    await page.getByRole("button", { name: "Add holiday" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Added Typhoon suspension" })).toBeVisible();
+    const addedRow = page.locator('tr[data-holiday-date="2026-07-15"]');
+    await expect(addedRow).toBeVisible();
+    await addedRow.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Deleted Typhoon suspension" })).toBeVisible();
 
     // Departments add & deactivate
     await page.goto("/hr/setup/departments");

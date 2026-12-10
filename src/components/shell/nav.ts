@@ -15,6 +15,7 @@ export const HR_NAV = [
   { id: "reports", label: "DTR reports", href: "/hr/reports", section: "main" },
   { id: "office", label: "Office and QR", href: "/hr/setup", section: "setup" },
   { id: "policies", label: "Policies", href: "/hr/setup/policies", section: "setup" },
+  { id: "holidays", label: "Holidays", href: "/hr/setup/holidays", section: "setup" },
   { id: "departments", label: "Departments", href: "/hr/setup/departments", section: "setup" },
   { id: "team", label: "HR and IT team", href: "/hr/setup/team", section: "setup" },
   { id: "audit", label: "Audit log", href: "/hr/audit", section: "setup" },

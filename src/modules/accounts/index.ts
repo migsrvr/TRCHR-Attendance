@@ -23,7 +23,7 @@ import { sendAccountChangedEmail, sendSetupLinkEmail } from "@/lib/mail";
 import { PRIVACY_NOTICE_VERSION } from "@/lib/privacy";
 import type { CorrectionReason } from "@/lib/ui/correction-form";
 import { pickPolicyInEffect } from "@/lib/db/policy-in-effect";
-import { getOfficeWorkdays } from "@/lib/db/workdays";
+import { getOfficeHolidayDates, getOfficeWorkdays } from "@/lib/db/workdays";
 import { workdaysBetween } from "@/lib/ui/dtr";
 import { formatClock, formatShortDate, officeDateIso } from "@/lib/ui/format";
 import { DEFAULT_REQUIRED_HOURS } from "@/lib/ui/intern-form";
@@ -1115,18 +1115,21 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
   const nowClock = formatClock(now, timeZone);
 
   // Only the fields shown: location_evidence also holds the scan photos.
-  const refusedRows = await prisma.$queryRaw<
-    { receivedAtUtc: Date; validationStatus: "REJECTED" | "UNCERTAIN"; validationFlags: unknown; distance: number | null; accuracy: number | null }[]
-  >`
-    SELECT received_at_utc AS "receivedAtUtc",
-           validation_status AS "validationStatus",
-           validation_flags AS "validationFlags",
-           (location_evidence->>'distanceMeters')::float8 AS distance,
-           (location_evidence->>'accuracyMeters')::float8 AS accuracy
-    FROM attendance_scan
-    WHERE internship_id = ${internship.id}::uuid AND validation_status IN ('REJECTED', 'UNCERTAIN')
-    ORDER BY received_at_utc DESC
-    LIMIT 10`;
+  const [refusedRows, holidayDates] = await Promise.all([
+    prisma.$queryRaw<
+      { receivedAtUtc: Date; validationStatus: "REJECTED" | "UNCERTAIN"; validationFlags: unknown; distance: number | null; accuracy: number | null }[]
+    >`
+      SELECT received_at_utc AS "receivedAtUtc",
+             validation_status AS "validationStatus",
+             validation_flags AS "validationFlags",
+             (location_evidence->>'distanceMeters')::float8 AS distance,
+             (location_evidence->>'accuracyMeters')::float8 AS accuracy
+      FROM attendance_scan
+      WHERE internship_id = ${internship.id}::uuid AND validation_status IN ('REJECTED', 'UNCERTAIN')
+      ORDER BY received_at_utc DESC
+      LIMIT 10`,
+    getOfficeHolidayDates(internship.officeId),
+  ]);
   const refusedScans: RefusedScanVM[] = refusedRows.map((row) => ({
     dateIso: officeDateIso(row.receivedAtUtc, timeZone),
     time: formatClock(row.receivedAtUtc, timeZone),
@@ -1260,7 +1263,7 @@ export async function getInternProfile(id: string): Promise<InternProfileVM | nu
       requiredMinutes: internship.requiredMinutes,
       workdaysLeft:
         internship.endDate && dateToIso(internship.endDate) >= todayIso
-          ? workdaysBetween(todayIso, dateToIso(internship.endDate), workdayList)
+          ? workdaysBetween(todayIso, dateToIso(internship.endDate), workdayList, holidayDates)
           : undefined,
       pendingCorrections: openCorrections.length,
       pendingCreditMinutes,

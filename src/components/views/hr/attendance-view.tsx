@@ -19,10 +19,10 @@ const TD = "border-b border-hairline px-3 py-3 align-middle text-[13px] leading-
 
 const STATUS_OPTIONS = [
   { value: "", label: "Any status" },
-  { value: "open", label: "Open" },
+  { value: "open", label: "In office (no Time out)" },
   { value: "complete", label: "Complete" },
   { value: "review", label: "Held or waiting on a request" },
-  { value: "rejected", label: "Scan rejected" },
+  { value: "rejected", label: "Refused scan" },
 ];
 
 function attendanceHref(data: AttendanceVM, session?: string) {
@@ -137,7 +137,7 @@ function SessionPanel({
             {detail.internName} · {formatShortDate(detail.dateIso)}
           </h3>
           <p className="mt-0.5 text-xs leading-[18px] text-muted-foreground">
-            {detail.department} · session v{detail.version} · policy v{detail.policyVersion}
+            {detail.department} · Policy v{detail.policyVersion}
           </p>
         </div>
         <Link
@@ -160,7 +160,7 @@ function SessionPanel({
       ) : null}
 
       <div className="border-t border-hairline px-5 py-4">
-        <p className={label}>Effective session</p>
+        <p className={label}>Recorded hours</p>
         {detail.effective.length ? (
           <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px] leading-[18px]">
             {detail.effective.map((session, index) => (
@@ -177,11 +177,11 @@ function SessionPanel({
             ))}
             {detail.elapsedMinutes !== null ? (
               <>
-                <dt className="text-muted-foreground">Elapsed</dt>
+                <dt className="text-muted-foreground">Total time</dt>
                 <dd className="font-mono">
                   {formatDuration(detail.elapsedMinutes)}
                   {detail.creditedMinutes === null ? (
-                    <span className="ml-1.5 font-sans text-xs text-muted-foreground">raw, not credited</span>
+                    <span className="ml-1.5 font-sans text-xs text-muted-foreground">before break &amp; schedule</span>
                   ) : null}
                 </dd>
               </>
@@ -220,7 +220,7 @@ function SessionPanel({
                   <StatusMark kind={{ type: "scan", value: scan.accepted ? "ACCEPTED" : "REJECTED" }} audience="hr" />
                 </div>
                 {scan.rejectReason ? (
-                  <span className="text-xs text-muted-foreground">Rejected: {scan.rejectReason}</span>
+                  <span className="text-xs text-muted-foreground">Reason: {scan.rejectReason}</span>
                 ) : null}
                 {(scan.photoDataUrl || scan.wallPosterDataUrl) && !allow.view_photos ? (
                   <span className="text-xs text-muted-foreground">Photo hidden. Only HR can see scan photos.</span>
@@ -249,10 +249,12 @@ function SessionPanel({
                       />
                     ) : null}
                     <div className="min-w-0 text-[11px] leading-4 text-muted-foreground">
-                      <p className="font-medium text-settled">In-app photo verified</p>
-                      {scan.photoSha256 ? (
-                        <p className="truncate font-mono">sha256:{scan.photoSha256.slice(0, 12)}</p>
-                      ) : null}
+                      <p
+                        className="font-medium text-settled"
+                        title={scan.photoSha256 ? `SHA-256: ${scan.photoSha256.slice(0, 16)}…` : undefined}
+                      >
+                        Live photo checked
+                      </p>
                     </div>
                   </div>
                 ) : null}
@@ -284,7 +286,7 @@ function SessionPanel({
       </div>
 
       <div className="border-t border-hairline px-5 py-4">
-        <p className={label}>Revisions</p>
+        <p className={label}>Approved changes</p>
         {detail.revisions.length ? (
           <ul className="mt-2 flex flex-col gap-2">
             {detail.revisions.map((revision) => (
@@ -342,7 +344,7 @@ export function AttendanceView({
         actions={
           <ButtonLink href="/hr/reports" variant="outline">
             <FileDown aria-hidden="true" />
-            Export filtered view
+            Open DTR reports
           </ButtonLink>
         }
       />
@@ -434,6 +436,7 @@ export function AttendanceView({
                         {formatDayHeading(day.dateIso)}{" "}
                         <span className="font-normal text-muted-foreground">
                           · {day.isToday ? "today · " : ""}
+                          {day.holidayName ? `Holiday · ${day.holidayName} · ` : ""}
                           {day.scans} scans
                         </span>
                       </th>

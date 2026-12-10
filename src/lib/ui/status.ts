@@ -14,7 +14,7 @@ import type {
   UserStatus,
 } from "@prisma/client";
 
-/** Pending corrections at least this old escalate to "Needs review" for HR (spec 4.2; confirm with HR). */
+/** Pending corrections at least this old escalate to "Overdue (3+ days)" for HR (spec 4.2; confirm with HR). */
 export const REVIEW_THRESHOLD_WORKDAYS = 3;
 
 export type Audience = "hr" | "intern";
@@ -56,9 +56,9 @@ function sessionStatus(value: AttendanceSessionStatus, audience: Audience): Stat
     case "COMPLETE":
       return dot("settled", "Complete");
     case "REVIEW":
-      return audience === "hr" ? chip("attn", "Needs review") : ring("pend", "Waiting on HR");
+      return audience === "hr" ? chip("attn", "Held for review") : ring("pend", "Waiting on HR");
     case "VOID":
-      return ring("inactive", "Void");
+      return ring("inactive", "Cancelled");
     default:
       return unreachable(value);
   }
@@ -72,7 +72,7 @@ function correctionStatus(
   switch (value) {
     case "PENDING":
       if (audience === "intern") return ring("pend", "Waiting on HR");
-      return ageWorkdays >= REVIEW_THRESHOLD_WORKDAYS ? chip("attn", "Needs review") : chip("pend", "Pending");
+      return ageWorkdays >= REVIEW_THRESHOLD_WORKDAYS ? chip("attn", "Overdue (3+ days)") : chip("pend", "Pending");
     case "NEEDS_INFO":
       return audience === "hr" ? ring("pend", "Waiting on intern") : chip("attn", "Reply needed");
     case "APPROVED":
@@ -80,7 +80,7 @@ function correctionStatus(
     case "REJECTED":
       return dot("negative", "Rejected");
     case "SUPERSEDED":
-      return ring("inactive", audience === "hr" ? "Superseded" : "Replaced");
+      return ring("inactive", "Replaced");
     default:
       return unreachable(value);
   }
@@ -91,7 +91,7 @@ function scanStatus(value: ScanValidationStatus): StatusPresentation {
     case "ACCEPTED":
       return dot("settled", "Accepted");
     case "REJECTED":
-      return dot("negative", "Scan rejected");
+      return dot("negative", "Refused scan");
     case "UNCERTAIN":
       return dot("negative", "Location uncertain");
     default:
@@ -146,7 +146,7 @@ export function presentStatus(kind: StatusKind, audience: Audience): StatusPrese
           ? dot("settled", "Active")
           : kind.value === "SCHEDULED"
             ? ring("pend", "Scheduled")
-            : ring("inactive", "Superseded");
+            : ring("inactive", "Replaced");
     case "checkpoint":
       return kind.value === "ACTIVE" ? dot("settled", "Active") : ring("inactive", "Revoked");
     case "department":

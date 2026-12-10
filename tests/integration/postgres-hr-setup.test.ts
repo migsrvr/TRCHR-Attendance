@@ -55,6 +55,7 @@ const QUERY_LIMITS = {
   shell: 3,
   officeSetup: 4,
   policies: 1,
+  holidays: 1,
   departments: 2,
   team: 2,
 } as const;
@@ -66,6 +67,7 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL HR Setup pages", () => {
   let prisma: (typeof import("@/lib/db"))["prisma"];
   let offices: typeof import("@/modules/offices");
   let accounts: typeof import("@/modules/accounts");
+  let holidays: typeof import("@/modules/holidays");
   let hrQueries: typeof import("@/lib/ui/queries/hr");
 
   let officeId = "";
@@ -130,6 +132,7 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL HR Setup pages", () => {
     expect(prisma).toBe(logged);
     offices = await import("@/modules/offices");
     accounts = await import("@/modules/accounts");
+    holidays = await import("@/modules/holidays");
     hrQueries = await import("@/lib/ui/queries/hr");
 
     // The oldest office is the one HR screens read, so this one goes first.
@@ -223,6 +226,7 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL HR Setup pages", () => {
     }
     if (userIds.length > 0) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     if (officeId) {
+      await prisma.holiday.deleteMany({ where: { officeId } });
       await prisma.qrCheckpoint.deleteMany({ where: { officeId } });
       await prisma.attendancePolicyVersion.deleteMany({ where: { officeId } });
       await prisma.office.delete({ where: { id: officeId } }).catch(() => undefined);
@@ -324,5 +328,17 @@ describe.skipIf(!RUN_INTEGRATION)("PostgreSQL HR Setup pages", () => {
     expect(result.users.find((row) => row.name === `setup-it ${tag}`)).toMatchObject({ role: "IT", canManage: false });
     expect(result.users.some((row) => row.name.startsWith("working-1"))).toBe(false);
     expect(used, `HR and IT team sent ${used} queries:\n${sent}`).toBeLessThanOrEqual(QUERY_LIMITS.team);
+  });
+
+  it("Holidays: lists office holidays in one query using the cached office", async () => {
+    await prisma.holiday.create({
+      data: { officeId, date: new Date("2026-06-12T00:00:00Z"), name: "Independence Day", type: "REGULAR" },
+    });
+    const { result, used, sent } = await counted(() => holidays.listHolidays());
+    expect(result.officeId).toBe(officeId);
+    expect(result.holidays).toEqual([
+      expect.objectContaining({ date: "2026-06-12", name: "Independence Day", type: "REGULAR" }),
+    ]);
+    expect(used, `Holidays sent ${used} queries:\n${sent}`).toBeLessThanOrEqual(QUERY_LIMITS.holidays);
   });
 });

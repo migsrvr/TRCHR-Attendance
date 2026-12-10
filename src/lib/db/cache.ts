@@ -14,10 +14,13 @@ import { cache } from "react";
 
 import { prisma } from "@/lib/db";
 import { POLICY_IN_EFFECT_ORDER, policyInEffectWhere, workdaysOfSchedule } from "@/lib/db/policy-in-effect";
+import { isSchemaBehindError } from "@/lib/db/schema-errors";
+import type { HolidayTypeValue } from "@/lib/holidays/ph-presets";
 import { policyToUiRules } from "@/modules/attendance/credit";
 
 export const OFFICE_CACHE_TAG = "trchr-office-metadata";
 export const DEPARTMENTS_CACHE_TAG = "trchr-departments";
+export const HOLIDAYS_CACHE_TAG = "trchr-office-holidays";
 
 export interface CachedOfficeMetadata {
   readonly id: string;
@@ -35,6 +38,13 @@ export interface CachedDepartment {
   readonly id: string;
   readonly name: string;
   readonly active: boolean;
+}
+
+export interface CachedHoliday {
+  readonly id: string;
+  readonly date: string;
+  readonly name: string;
+  readonly type: HolidayTypeValue;
 }
 
 async function fetchOfficeMetadata(): Promise<CachedOfficeMetadata | null> {
@@ -62,7 +72,7 @@ async function fetchOfficeMetadata(): Promise<CachedOfficeMetadata | null> {
   });
 
   if (!office) return null;
-  const latest = office.policyVersions[0];
+  const latest = office.policyVersions?.[0];
 
   return {
     id: office.id,
@@ -98,6 +108,27 @@ async function fetchDepartments(): Promise<readonly CachedDepartment[]> {
   });
 }
 
+async function fetchOfficeHolidays(officeId: string): Promise<CachedHoliday[]> {
+  if (!prisma.holiday) return [];
+  try {
+    const rows = await prisma.holiday.findMany({
+      where: { officeId },
+      orderBy: { date: "asc" },
+      select: { id: true, date: true, name: true, type: true },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      date: row.date.toISOString().slice(0, 10),
+      name: row.name,
+      type: row.type,
+    }));
+  } catch (error) {
+    // Hot pages stay up if code deploys before migration 0006_office_holidays.
+    if (isSchemaBehindError(error)) return [];
+    throw error;
+  }
+}
+
 const cachedOfficeAcrossRequests = unstable_cache(fetchOfficeMetadata, [OFFICE_CACHE_TAG], {
   revalidate: 60,
   tags: [OFFICE_CACHE_TAG],
@@ -106,6 +137,11 @@ const cachedOfficeAcrossRequests = unstable_cache(fetchOfficeMetadata, [OFFICE_C
 const cachedDepartmentsAcrossRequests = unstable_cache(fetchDepartments, [DEPARTMENTS_CACHE_TAG], {
   revalidate: 60,
   tags: [DEPARTMENTS_CACHE_TAG],
+});
+
+const cachedHolidaysAcrossRequests = unstable_cache(fetchOfficeHolidays, [HOLIDAYS_CACHE_TAG], {
+  revalidate: 60,
+  tags: [HOLIDAYS_CACHE_TAG],
 });
 
 /** Per-request + cross-request cached office metadata. */
@@ -132,6 +168,18 @@ export const getCachedDepartments = cache(async (): Promise<readonly CachedDepar
   }
 });
 
+/** Per-request + cross-request cached office holidays. Fails open to [] when schema is behind. */
+export const getCachedOfficeHolidays = cache(async (officeId: string): Promise<CachedHoliday[]> => {
+  if (process.env.NODE_ENV === "test") {
+    return fetchOfficeHolidays(officeId);
+  }
+  try {
+    return await cachedHolidaysAcrossRequests(officeId);
+  } catch {
+    return fetchOfficeHolidays(officeId);
+  }
+});
+
 export function invalidateOfficeCache(): void {
   if (process.env.NODE_ENV === "test") return;
   try {
@@ -145,6 +193,15 @@ export function invalidateDepartmentsCache(): void {
   if (process.env.NODE_ENV === "test") return;
   try {
     revalidateTag(DEPARTMENTS_CACHE_TAG, { expire: 0 });
+  } catch {
+    // Safe no-op outside Next.js request/action context
+  }
+}
+
+export function invalidateHolidaysCache(): void {
+  if (process.env.NODE_ENV === "test") return;
+  try {
+    revalidateTag(HOLIDAYS_CACHE_TAG, { expire: 0 });
   } catch {
     // Safe no-op outside Next.js request/action context
   }

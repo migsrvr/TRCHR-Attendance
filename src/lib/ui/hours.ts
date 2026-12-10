@@ -54,11 +54,15 @@ export function paceDeltaMinutes(input: {
   endIso: string | null;
   todayIso: string;
   workdays?: readonly number[];
+  holidayDates?: ReadonlySet<string>;
 }): number | null {
-  const { creditedMinutes, requiredMinutes, startIso, endIso, todayIso, workdays } = input;
+  const { creditedMinutes, requiredMinutes, startIso, endIso, todayIso, workdays, holidayDates } = input;
   if (!endIso) return null;
-  const totalWorkdays = Math.max(1, workdaysBetween(startIso, endIso >= startIso ? endIso : startIso, workdays));
-  const elapsedWorkdays = startIso <= todayIso ? workdaysBetween(startIso, todayIso, workdays) : 0;
+  const totalWorkdays = Math.max(
+    1,
+    workdaysBetween(startIso, endIso >= startIso ? endIso : startIso, workdays, holidayDates),
+  );
+  const elapsedWorkdays = startIso <= todayIso ? workdaysBetween(startIso, todayIso, workdays, holidayDates) : 0;
   const expectedMinutes = Math.round((requiredMinutes * Math.min(elapsedWorkdays, totalWorkdays)) / totalWorkdays);
   return creditedMinutes - expectedMinutes;
 }

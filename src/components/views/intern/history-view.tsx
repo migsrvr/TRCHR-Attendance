@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { sessionSummary } from "@/components/attendance/day-timeline";
 import { StatusMark } from "@/components/ui/status-mark";
+import { HOLIDAY_TYPE_LABELS } from "@/lib/holidays/ph-presets";
 import { formatDuration, formatMonthLabel, shiftMonth } from "@/lib/ui/format";
 import type { HistoryDayVM, InternHistoryVM } from "@/lib/ui/view-models";
 import { cn } from "@/lib/utils";
@@ -37,36 +38,64 @@ function DayStatus({ day }: { day: HistoryDayVM }): ReactNode {
 
 function DayRow({ day }: { day: HistoryDayVM }) {
   const { weekday, day: dayNumber } = dayParts(day.dateIso);
-  const needsRequest = !day.correction && (day.kind === "none" || day.kind === "incomplete");
+  const isHoliday = day.kind === "holiday";
+  const needsRequest = !isHoliday && !day.correction && (day.kind === "none" || day.kind === "incomplete");
 
   const body = (
     <>
       <div className="text-center">
         <p className="text-[11px] font-semibold uppercase leading-[14px] text-muted-foreground">{weekday}</p>
-        <p className={cn("font-heading text-lg font-bold leading-[22px]", day.kind === "none" && "text-muted-foreground")}>
+        <p
+          className={cn(
+            "font-heading text-lg font-bold leading-[22px]",
+            (day.kind === "none" || isHoliday) && "text-muted-foreground",
+          )}
+        >
           {dayNumber}
         </p>
       </div>
       <div className="min-w-0">
-        {day.sessions.length > 0 ? (
-          <p className="font-mono text-[13px] leading-[18px]">{sessionSummary(day.sessions, day.kind === "open" ? "now" : undefined)}</p>
+        {isHoliday ? (
+          <>
+            <p className="text-[13px] leading-[18px] text-muted-foreground">
+              Holiday · {day.holidayName ?? "Office holiday"}
+            </p>
+            {day.holidayType ? (
+              <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                {HOLIDAY_TYPE_LABELS[day.holidayType]}
+              </p>
+            ) : null}
+          </>
         ) : (
-          <p className="text-[13px] italic leading-[18px] text-muted-foreground">No scans</p>
+          <>
+            {day.sessions.length > 0 ? (
+              <p className="font-mono text-[13px] leading-[18px]">
+                {sessionSummary(day.sessions, day.kind === "open" ? "now" : undefined)}
+              </p>
+            ) : (
+              <p className="text-[13px] italic leading-[18px] text-muted-foreground">No scans</p>
+            )}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 [&>span]:text-xs">
+              <DayStatus day={day} />
+              {day.holidayName ? (
+                <span className="text-xs text-muted-foreground">Holiday · {day.holidayName}</span>
+              ) : null}
+            </div>
+            {needsRequest ? (
+              <span className="mt-0.5 inline-block text-xs font-semibold leading-4 text-primary">
+                Request a correction
+              </span>
+            ) : null}
+          </>
         )}
-        <div className="mt-0.5 [&>span]:text-xs">
-          <DayStatus day={day} />
-        </div>
-        {needsRequest ? (
-          <span className="mt-0.5 inline-block text-xs font-semibold leading-4 text-primary">Request a correction</span>
-        ) : null}
       </div>
       <span
         className={cn(
           "text-right font-mono text-[13px]",
-          day.creditedMinutes ? "font-semibold" : "text-muted-foreground",
+          !isHoliday && day.creditedMinutes ? "font-semibold" : "text-muted-foreground",
         )}
       >
-        {day.creditedMinutes === null ? "—" : formatDuration(day.creditedMinutes)}
+        {isHoliday || day.creditedMinutes === null ? "—" : formatDuration(day.creditedMinutes)}
       </span>
     </>
   );
@@ -86,7 +115,7 @@ function DayRow({ day }: { day: HistoryDayVM }) {
           {body}
         </Link>
       ) : (
-        <div className={rowClass}>{body}</div>
+        <div className={cn(rowClass, isHoliday && "bg-background/60")}>{body}</div>
       )}
     </li>
   );

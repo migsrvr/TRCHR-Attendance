@@ -212,7 +212,7 @@ describe("DTR sample data", () => {
     expect(report.creditedMinutes).toBe(4121);
     expect(report.daysCredited).toBe(9);
     expect(report.workdays).toBe(11);
-    expect(report.pending).toEqual([{ dateIso: "2026-10-15", reason: "missed clock-out", href: "/hr/reviews/corr-oct15" }]);
+    expect(report.pending).toEqual([{ dateIso: "2026-10-15", reason: "missed time out", href: "/hr/reviews/corr-oct15" }]);
     expect(report.remainingMinutes).toBe(10410);
     expect(report.days).toHaveLength(11);
   });

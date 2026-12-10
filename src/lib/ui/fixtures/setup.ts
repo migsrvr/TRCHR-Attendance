@@ -11,7 +11,14 @@
  */
 
 import type { PolicyRules } from "@/lib/ui/policy";
-import type { AuditEntryVM, CheckpointVM, DepartmentRowVM, HrUserRowVM, PolicyVersionVM } from "@/lib/ui/view-models";
+import type {
+  AuditEntryVM,
+  CheckpointVM,
+  DepartmentRowVM,
+  HolidayVM,
+  HrUserRowVM,
+  PolicyVersionVM,
+} from "@/lib/ui/view-models";
 
 const V2_RULES: PolicyRules = {
   workdays: [1, 2, 3, 4, 5],
@@ -97,6 +104,26 @@ export const DEPARTMENT_ROWS: DepartmentRowVM[] = [
     status: { type: "department", value: "INACTIVE" },
     inactiveSinceIso: "2026-08-01",
   },
+];
+
+export const HOLIDAY_ROWS: HolidayVM[] = [
+  { id: "hol-2026-01-01", date: "2026-01-01", name: "New Year's Day", type: "REGULAR" },
+  { id: "hol-2026-04-02", date: "2026-04-02", name: "Maundy Thursday", type: "REGULAR" },
+  { id: "hol-2026-04-03", date: "2026-04-03", name: "Good Friday", type: "REGULAR" },
+  { id: "hol-2026-04-09", date: "2026-04-09", name: "Araw ng Kagitingan", type: "REGULAR" },
+  { id: "hol-2026-05-01", date: "2026-05-01", name: "Labor Day", type: "REGULAR" },
+  { id: "hol-2026-06-12", date: "2026-06-12", name: "Independence Day", type: "REGULAR" },
+  { id: "hol-2026-08-21", date: "2026-08-21", name: "Ninoy Aquino Day", type: "SPECIAL_NON_WORKING" },
+  { id: "hol-2026-08-31", date: "2026-08-31", name: "National Heroes Day", type: "REGULAR" },
+  { id: "hol-2026-11-01", date: "2026-11-01", name: "All Saints' Day", type: "SPECIAL_NON_WORKING" },
+  { id: "hol-2026-11-02", date: "2026-11-02", name: "All Souls' Day", type: "SPECIAL_NON_WORKING" },
+  { id: "hol-2026-11-30", date: "2026-11-30", name: "Bonifacio Day", type: "REGULAR" },
+  { id: "hol-2026-12-08", date: "2026-12-08", name: "Feast of the Immaculate Conception", type: "SPECIAL_NON_WORKING" },
+  { id: "hol-2026-12-24", date: "2026-12-24", name: "Christmas Eve", type: "SPECIAL_NON_WORKING" },
+  { id: "hol-2026-12-25", date: "2026-12-25", name: "Christmas Day", type: "REGULAR" },
+  { id: "hol-2026-12-28", date: "2026-12-28", name: "Year-end office break", type: "OFFICE_CLOSURE" },
+  { id: "hol-2026-12-30", date: "2026-12-30", name: "Rizal Day", type: "REGULAR" },
+  { id: "hol-2026-12-31", date: "2026-12-31", name: "Last Day of the Year", type: "SPECIAL_NON_WORKING" },
 ];
 
 const HR = { kind: "hr", name: "[HR NAME]" } as const;

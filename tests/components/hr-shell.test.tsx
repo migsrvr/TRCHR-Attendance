@@ -18,6 +18,8 @@ describe("HrShell", () => {
   it("links every HR page and marks only the active one", async () => {
     const html = await render("overview");
     for (const item of HR_NAV) expect(html).toContain(`href="${item.href}"`);
+    expect(html).toContain('href="/hr/setup/holidays"');
+    expect(html).toContain("Holidays");
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*class="[^"]*bg-sidebar-accent/);
   });

@@ -185,7 +185,7 @@ export function EditInternDialog({ data, mock }: { data: InternProfileVM; mock: 
                   className={INPUT_CLASSES}
                 >
                   <option value="ACTIVE">Active</option>
-                  <option value="COMPLETED">Completed (Finished)</option>
+                  <option value="COMPLETED">Finished</option>
                   <option value="CANCELLED">Cancelled</option>
                 </select>
               </Field>

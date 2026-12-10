@@ -58,7 +58,7 @@ export function AuditRow({ entry }: { entry: AuditEntryVM }) {
         <tr id={detailId} hidden={!open}>
           <td colSpan={5} className="border-b border-hairline bg-background px-5 py-4">
             <div className="flex flex-wrap gap-6">
-              <div role="table" aria-label="Before and after" className="grid min-w-0 flex-1 basis-72 grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)] text-[13px] leading-[18px]">
+              <div role="table" aria-label="Before and after" className="grid min-w-0 flex-1 basis-72 grid-cols-[minmax(96px,auto)_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 text-[13px] leading-[18px]">
                 <div role="row" className="contents">
                   <span role="columnheader" className="pb-1.5 text-xs font-semibold text-muted-foreground">
                     <span className="sr-only">Field</span>

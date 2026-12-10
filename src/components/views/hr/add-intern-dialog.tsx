@@ -143,7 +143,7 @@ export function AddInternDialog({
               Add intern
             </h2>
             <p className="mt-1 text-[13px] leading-[19px] text-muted-foreground">
-              The account turns active once the internship is saved. Then we email a link to set a password.
+              We&apos;ll save the internship and email a link so they can set their password.
             </p>
           </div>
           <button

@@ -18,7 +18,9 @@ describe("ReportsView", () => {
     expect(html.match(/<input type="radio"[^>]*name="period"/g)).toHaveLength(4);
     expect(html).not.toContain("1st–15th");
     expect(html).toMatch(/<legend[^>]*>Include<\/legend>/);
-    expect(html).toContain("Each session on its own line");
+    expect(html).toContain("Report options");
+    expect(html).toContain("Show each Time in/out pair separately");
+    expect(html).toContain("Include total time before deductions");
     expect(html).toContain("Update preview");
   });
 
@@ -31,8 +33,8 @@ describe("ReportsView", () => {
     expect(html).toContain("Oct 15 is not in the total yet.");
     expect(html).toContain('href="/hr/reviews/corr-oct15"');
     expect(html).toMatch(/08:58–12:01<br\/>13:00–17:30/);
-    expect(html).toContain("Capped at schedule");
-    expect(html).toContain("Needs review");
+    expect(html).toContain("Trimmed to schedule");
+    expect(html).toContain("Overdue (3+ days)");
     expect(html).toContain("Total credited");
   });
 
@@ -73,5 +75,41 @@ describe("ReportsView", () => {
     const html = renderToStaticMarkup(<ReportsView data={await getDtrReport({ period: "month" })} />);
     expect(html).toContain("Ana Reyes · Oct 1–31, 2026");
     expect(html).toContain("of 13 workdays so far");
+  });
+
+  it("renders unworked holiday rows muted with a Holiday badge and keeps worked holiday notes", async () => {
+    const base = await getDtrReport({ period: "custom", from: "2026-08-21", to: "2026-08-31" });
+    const html = renderToStaticMarkup(<ReportsView data={base} />);
+    expect(html).toContain("Ninoy Aquino Day · Special non-working day");
+    expect(html).toContain("National Heroes Day · Regular holiday");
+    expect(html).toContain(">Holiday<");
+
+    if (base.report.kind !== "intern") throw new Error("expected intern report");
+    const workedHtml = renderToStaticMarkup(
+      <ReportsView
+        data={{
+          ...base,
+          report: {
+            ...base.report,
+            days: [
+              {
+                dateIso: "2026-08-31",
+                sessions: [{ start: "09:00", end: "18:00" }],
+                state: "credited",
+                creditedMinutes: 480,
+                rawMinutes: 540,
+                holidayName: "National Heroes Day",
+                holidayType: "REGULAR",
+                note: "Holiday: National Heroes Day",
+              },
+            ],
+            creditedMinutes: 480,
+            daysCredited: 1,
+          },
+        }}
+      />,
+    );
+    expect(workedHtml).toContain("Holiday: National Heroes Day");
+    expect(workedHtml).toContain("8h 00m");
   });
 });

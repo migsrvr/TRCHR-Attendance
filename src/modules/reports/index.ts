@@ -11,8 +11,9 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
-import { getCachedDepartments, getCachedOfficeMetadata } from "@/lib/db/cache";
-import { getOfficeWorkdays } from "@/lib/db/workdays";
+import { type CachedHoliday, getCachedDepartments, getCachedOfficeMetadata } from "@/lib/db/cache";
+import { getOfficeHolidayMap, getOfficeWorkdays } from "@/lib/db/workdays";
+import { HOLIDAY_TYPE_LABELS } from "@/lib/holidays/ph-presets";
 import { AppError } from "@/lib/http/errors";
 import { hrReasonLabel } from "@/lib/ui/correction-form";
 import { toCsv as toRfc4180Csv } from "@/lib/ui/csv";
@@ -205,14 +206,14 @@ export async function buildDtrPage(
       const range = parsed.error ? defaultPeriod(todayIso) : { from: scope.from, to: scope.to };
       // From the cached office data read above: no query.
       const workdayList = office?.workdays ?? (await getOfficeWorkdays(office?.id));
-      const workdays = workdaysSoFar(range.from, range.to, todayIso, workdayList);
       const subtitleTail = `${policyLabel} · ${timeZone} · generated ${todayIso} ${nowClock}`;
 
-      // Phase 2 (Scoped Hydration): fetch sessions & corrections ONLY for the selected intern or department.
-      const internships =
+      // Phase 2 (Scoped Hydration): fetch sessions & corrections ONLY for the selected intern or department,
+      // alongside the office's cached holiday calendar.
+      const [internships, holidayMap] = await Promise.all([
         subjectRows.length === 0
-          ? []
-          : await tx.internship.findMany({
+          ? Promise.resolve([])
+          : tx.internship.findMany({
               where:
                 scope.subject.kind === "intern"
                   ? { internUserId: scope.subject.id }
@@ -224,7 +225,11 @@ export async function buildDtrPage(
                 correctionRequests: { where: { status: { not: "SUPERSEDED" } }, orderBy: { submittedAtUtc: "desc" } },
               },
               orderBy: { intern: { name: "asc" } },
-            });
+            }),
+        office?.id ? getOfficeHolidayMap(office.id) : Promise.resolve(new Map<string, CachedHoliday>()),
+      ]);
+      const holidayDates = new Set(holidayMap.keys());
+      const workdays = workdaysSoFar(range.from, range.to, todayIso, workdayList, undefined, holidayDates);
 
       const internshipDates = (internship: (typeof internships)[number]): InternshipDates => ({
         startIso: dateToIso(internship.startDate),
@@ -253,10 +258,24 @@ export async function buildDtrPage(
         for (const dateIso of allDates) {
           const daySessions = internship.sessions.filter((s) => dateToIso(s.attendanceDate) === dateIso);
           const corr = internship.correctionRequests.find((c) => dateToIso(c.attendanceDate) === dateIso);
+          const holiday = holidayMap.get(dateIso);
 
           if (daySessions.length === 0 && !corr) {
             if (counted && dateIso >= counted.from && dateIso <= counted.to && !isWeekend(dateIso, workdayList)) {
-              days.push({ dateIso, sessions: [], state: "none", creditedMinutes: 0, rawMinutes: null });
+              if (holiday) {
+                days.push({
+                  dateIso,
+                  sessions: [],
+                  state: "holiday",
+                  creditedMinutes: 0,
+                  rawMinutes: null,
+                  holidayName: holiday.name,
+                  holidayType: holiday.type,
+                  note: `${holiday.name} (${HOLIDAY_TYPE_LABELS[holiday.type]})`,
+                });
+              } else {
+                days.push({ dateIso, sessions: [], state: "none", creditedMinutes: 0, rawMinutes: null });
+              }
             }
             continue;
           }
@@ -292,6 +311,10 @@ export async function buildDtrPage(
                 ? "credited"
                 : "none";
 
+          const policyNote = dayCredit?.capped ? "Daily cap applied" : dayCredit?.clipped ? "Trimmed to schedule" : undefined;
+          const holidayNote = holiday ? `Holiday: ${holiday.name}` : undefined;
+          const note = [policyNote, holidayNote].filter(Boolean).join(" · ") || undefined;
+
           days.push({
             dateIso,
             sessions: sessionsVm,
@@ -299,7 +322,8 @@ export async function buildDtrPage(
             ...(partlyPending ? { partlyPending } : {}),
             creditedMinutes: state === "credited" ? (dayCredit?.creditedMinutes ?? 0) : 0,
             rawMinutes,
-            note: dayCredit?.capped ? "Daily cap applied" : dayCredit?.clipped ? "Clipped to schedule" : undefined,
+            note,
+            ...(holiday ? { holidayName: holiday.name, holidayType: holiday.type } : {}),
             correction: corr
               ? {
                   status: { type: "correction", value: corr.status },
@@ -342,10 +366,12 @@ export async function buildDtrPage(
           report = {
             kind: "intern",
             intern: { id: target.intern.id, name: target.intern.name, department: target.department.name },
-            days: scope.includePending ? allDays : allDays.filter((d) => d.state === "credited" || d.state === "none"),
+            days: scope.includePending
+              ? allDays
+              : allDays.filter((d) => d.state === "credited" || d.state === "none" || d.state === "holiday"),
             creditedMinutes: allDays.reduce((sum, d) => sum + d.creditedMinutes, 0),
             daysCredited: allDays.filter((d) => d.state === "credited" && d.creditedMinutes > 0).length,
-            workdays: workdaysSoFar(range.from, range.to, todayIso, workdayList, internshipDates(target)),
+            workdays: workdaysSoFar(range.from, range.to, todayIso, workdayList, internshipDates(target), holidayDates),
             pending: pendingDays.map((d) => {
               const corr = target.correctionRequests.find(
                 (c) => dateToIso(c.attendanceDate) === d.dateIso && (c.status === "PENDING" || c.status === "NEEDS_INFO"),

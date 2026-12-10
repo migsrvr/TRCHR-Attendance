@@ -7,6 +7,7 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { StatusMark } from "@/components/ui/status-mark";
 import { PageHeader } from "@/components/ui/page-header";
 import { PeriodFields } from "@/components/views/hr/period-fields";
+import { HOLIDAY_TYPE_LABELS } from "@/lib/holidays/ph-presets";
 import { formatRange } from "@/lib/ui/dtr";
 import { formatDuration, formatShortDate } from "@/lib/ui/format";
 import type { DtrDayVM, DtrDepartmentReportVM, DtrInternReportVM, DtrPageVM } from "@/lib/ui/view-models";
@@ -28,6 +29,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 }
 
 function Sessions({ day, eachSession }: { day: DtrDayVM; eachSession: boolean }) {
+  if (day.state === "holiday") return <span className="font-sans text-muted-foreground">Holiday</span>;
   if (!day.sessions.length) return <span className="font-sans italic text-muted-foreground">No attendance</span>;
   if (day.state === "pending" || day.state === "open") {
     const last = day.sessions.at(-1)!;
@@ -93,8 +95,17 @@ function InternTable({ report, data }: { report: DtrInternReportVM; data: DtrPag
         <tbody>
           {report.days.map((day) => {
             const counted = day.state === "credited";
+            const isHoliday = day.state === "holiday";
+            const fallbackNote = !day.note && !isHoliday && day.holidayName ? `Holiday: ${day.holidayName}` : undefined;
+            const noteText = day.note ?? fallbackNote;
             return (
-              <tr key={day.dateIso} className={cn(day.state === "pending" && "bg-background")}>
+              <tr
+                key={day.dateIso}
+                className={cn(
+                  day.state === "pending" && "bg-background",
+                  isHoliday && "bg-background/60 text-muted-foreground",
+                )}
+              >
                 <th scope="row" className={cn(TD, "whitespace-nowrap pl-5 text-left font-semibold")}>
                   {formatShortDate(day.dateIso, { weekday: true })}
                 </th>
@@ -107,18 +118,43 @@ function InternTable({ report, data }: { report: DtrInternReportVM; data: DtrPag
                   </td>
                 ) : null}
                 <td className={cn(TD, "text-right font-mono", !counted && "text-muted-foreground")}>
-                  {day.state === "open" ? "—" : formatDuration(day.creditedMinutes)}
+                  {day.state === "open" || isHoliday ? "—" : formatDuration(day.creditedMinutes)}
                 </td>
                 <td className={cn(TD, "pr-5 text-muted-foreground")}>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    {day.correction ? (
-                      <Link href={day.correction.href} prefetch={false} className="hover:underline">
-                        <StatusMark kind={day.correction.status} audience="hr" label={day.correction.status.type === "correction" && day.correction.status.value === "APPROVED" ? "Approved correction" : undefined} />
-                      </Link>
-                    ) : null}
-                    {day.state === "open" ? "In progress, not counted yet" : null}
-                    {day.partlyPending ? <span className="font-semibold text-pend">Partly pending</span> : null}
-                    {day.note ? <span>{day.note}</span> : null}
+                    {isHoliday ? (
+                      <>
+                        <span className="inline-flex items-center rounded-chip border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                          Holiday
+                        </span>
+                        <span>
+                          {day.holidayName
+                            ? day.holidayType
+                              ? `${day.holidayName} · ${HOLIDAY_TYPE_LABELS[day.holidayType]}`
+                              : day.holidayName
+                            : day.note ?? "Office holiday"}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {day.correction ? (
+                          <Link href={day.correction.href} prefetch={false} className="hover:underline">
+                            <StatusMark
+                              kind={day.correction.status}
+                              audience="hr"
+                              label={
+                                day.correction.status.type === "correction" && day.correction.status.value === "APPROVED"
+                                  ? "Approved correction"
+                                  : undefined
+                              }
+                            />
+                          </Link>
+                        ) : null}
+                        {day.state === "open" ? "In progress, not counted yet" : null}
+                        {day.partlyPending ? <span className="font-semibold text-pend">Partly pending</span> : null}
+                        {noteText ? <span>{noteText}</span> : null}
+                      </>
+                    )}
                   </span>
                 </td>
               </tr>
@@ -234,7 +270,7 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
           action="/hr/reports"
           className="flex min-w-0 shrink grow basis-[280px] flex-col gap-4 rounded-card border border-border bg-card p-5 shadow-card"
         >
-          <h3 className="font-heading text-base font-semibold uppercase leading-[22px] tracking-[0.02em]">Report scope</h3>
+          <h3 className="font-heading text-base font-semibold uppercase leading-[22px] tracking-[0.02em]">Report options</h3>
           <input type="hidden" name="options" value="1" />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="dtr-subject" className="text-[13px] font-semibold leading-[18px]">
@@ -257,9 +293,9 @@ export function ReportsView({ data }: { data: DtrPageVM }) {
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-[13px] font-semibold leading-[18px]">Include</legend>
             {[
-              { name: "each", label: "Each session on its own line", checked: scope.eachSession },
+              { name: "each", label: "Show each Time in/out pair separately", checked: scope.eachSession },
               { name: "pending", label: "Pending and held items", checked: scope.includePending },
-              { name: "raw", label: "Raw elapsed time, labelled", checked: scope.includeRaw },
+              { name: "raw", label: "Include total time before deductions", checked: scope.includeRaw },
             ].map((option) => (
               <label key={option.name} className="flex min-h-8 items-center gap-2.5 text-[13px] leading-[18px]">
                 <input type="checkbox" name={option.name} value="1" defaultChecked={option.checked} className="size-4 accent-primary" />

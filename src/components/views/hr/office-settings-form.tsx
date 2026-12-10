@@ -50,12 +50,12 @@ function validate(
   return errors;
 }
 
-/** The geofence drawn to scale: ring = accept radius, halo = worst accuracy allowed. */
+/** The geofence drawn to scale: ring = accept radius, halo = max GPS margin of error. */
 function GeofencePreview({ radius, accuracy }: { radius: number; accuracy: number }) {
   const ring = 56;
   const halo = Math.max(4, Math.min(ring, (accuracy / Math.max(radius, 1)) * ring));
   return (
-    <svg width="160" height="120" viewBox="0 0 160 120" role="img" aria-label={`Accept radius ${radius} metres; worst accuracy allowed ${accuracy} metres`}>
+    <svg width="160" height="120" viewBox="0 0 160 120" role="img" aria-label={`Accept radius ${radius} metres; max GPS margin of error ${accuracy} metres`}>
       <circle cx="80" cy="60" r={ring} className="fill-pend-bg stroke-pend" strokeWidth="1.5" />
       <circle cx="80" cy="60" r="3" className="fill-pend" />
       <circle cx="80" cy="60" r={halo} className="fill-settled" fillOpacity="0.18" />
@@ -159,7 +159,7 @@ export function OfficeSettingsForm({
         <div className="flex min-w-0 flex-1 basis-48 flex-col gap-3">
           {[
             { id: "office-radius", label: "Accept radius", unit: "metres from the office pin", value: radius, set: setRadius, error: errors.radius },
-            { id: "office-accuracy", label: "Worst accuracy allowed", unit: "metres", value: accuracy, set: setAccuracy, error: errors.accuracy },
+            { id: "office-accuracy", label: "Max GPS margin of error", unit: "metres", value: accuracy, set: setAccuracy, error: errors.accuracy },
           ].map((field) => (
             <div key={field.id} className="flex flex-col gap-1.5">
               <label htmlFor={field.id} className="text-[13px] font-semibold leading-[18px]">
@@ -277,11 +277,11 @@ export function OfficeSettingsForm({
       </details>
       <div className="flex flex-col gap-1.5 border-t border-hairline px-5 py-4">
         <label htmlFor="office-networks" className="text-[13px] font-semibold leading-[18px]">
-          Office Wi-Fi (internet addresses)
+          Office Wi-Fi IP addresses
         </label>
         <p id="office-networks-help" className="text-xs leading-[18px] text-muted-foreground">
-          One address or range per line. Scans from any other address are saved but flagged for HR. Leave empty to turn
-          the check off.
+          Ask IT for the office public IP (one IP or range per line). Scans from any other address are saved but flagged
+          for HR. Leave empty to turn the check off.
         </p>
         <textarea
           id="office-networks"
@@ -313,12 +313,12 @@ export function OfficeSettingsForm({
       </div>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-4">
         <p className="min-w-0 flex-1 basis-56 text-xs leading-[18px] text-muted-foreground">
-          A scan counts only when the whole accuracy circle sits inside the radius.
+          Only counts if the phone&apos;s location is clearly inside the office radius.
         </p>
         {state.kind === "saved" ? (
           <p role="status" className="flex items-center gap-1.5 text-[13px] font-medium text-settled">
             <CheckCircle2 aria-hidden="true" className="size-4" />
-            Saved as settings v{state.version}. New scans use it.
+            Saved. New scans use these settings.
           </p>
         ) : (
           <Button type="submit" disabled={!changed} aria-busy={state.kind === "saving"}>

@@ -11,6 +11,12 @@ import { officeLocalToUtc } from "@/domain/calculation/engine";
 
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/http/errors";
+import {
+  buildAuditDetail,
+  formatAuditAction,
+  formatAuditResourceType,
+  summarizeAuditChange,
+} from "@/lib/ui/audit-format";
 import { addDays } from "@/lib/ui/dtr";
 import { formatClock, officeDateIso } from "@/lib/ui/format";
 import type { AuditCategory, AuditEntryVM, AuditLogVM } from "@/lib/ui/view-models";
@@ -89,7 +95,14 @@ const VALID_CATEGORIES: readonly AuditCategory[] = [
 ];
 
 function categoryForResource(resourceType: string, action: string): AuditCategory {
-  if (resourceType === "office" || action.startsWith("office.")) return "office";
+  if (
+    resourceType === "office" ||
+    resourceType === "holiday" ||
+    action.startsWith("office.") ||
+    action.startsWith("holiday.")
+  ) {
+    return "office";
+  }
   if (resourceType === "qr_checkpoint" || action.startsWith("checkpoint.")) return "qr";
   if (resourceType === "policy" || resourceType === "attendance_policy_version" || action.startsWith("policy.")) {
     return "policy";
@@ -132,51 +145,11 @@ function recordHref(resourceType: string, resourceId: string | null): string | u
       return "/hr/setup/policies";
     case "department":
       return "/hr/setup/departments";
+    case "holiday":
+      return "/hr/setup/holidays";
     default:
       return undefined;
   }
-}
-
-function summarizeChange(beforeValues: unknown, afterValues: unknown, action: string): string {
-  const after = typeof afterValues === "object" && afterValues !== null ? (afterValues as Record<string, unknown>) : null;
-  if (after && typeof after.summary === "string") return after.summary;
-  if (after) {
-    const pairs = Object.entries(after)
-      .filter(([, v]) => v !== null && v !== undefined && typeof v !== "object")
-      .slice(0, 3)
-      .map(([k, v]) => `${k}: ${String(v)}`);
-    if (pairs.length > 0) return pairs.join(" · ");
-  }
-  const before = typeof beforeValues === "object" && beforeValues !== null ? (beforeValues as Record<string, unknown>) : null;
-  if (before) {
-    return `Updated from ${Object.keys(before).slice(0, 3).join(", ")}`;
-  }
-  return action;
-}
-
-function buildDetail(
-  beforeValues: unknown,
-  afterValues: unknown,
-  correlationId: string,
-): AuditEntryVM["detail"] | undefined {
-  const before = typeof beforeValues === "object" && beforeValues !== null ? (beforeValues as Record<string, unknown>) : null;
-  const after = typeof afterValues === "object" && afterValues !== null ? (afterValues as Record<string, unknown>) : null;
-  if (!before && !after) return undefined;
-  const keys = Array.from(new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]));
-  const rows = keys
-    .filter((key) => key !== "summary")
-    .map((key) => ({
-      label: key,
-      before: before && key in before ? String(before[key] ?? "—") : "—",
-      after: after && key in after ? String(after[key] ?? "—") : "—",
-    }))
-    .filter((row) => row.before !== row.after);
-
-  if (rows.length === 0) return undefined;
-  return {
-    rows,
-    facts: [{ label: "Correlation ID", value: correlationId }],
-  };
 }
 
 /** Set by `deleteIntern` on the rows a deleted intern wrote, whose actor link is gone. */
@@ -282,35 +255,38 @@ export async function listAuditEntries(filters: {
 
   const missing = await missingRecords(rows);
   const matches = rows
-    .map((row): AuditEntryVM => {
+    .map((row): { entry: AuditEntryVM; rawAction: string; rawResource: string } => {
       const after = withoutActorLabel(row.afterValues);
       const cat = categoryForResource(row.resourceType, row.action);
       const datePart = officeDateIso(row.occurredAtUtc, timeZone);
       const timePart = formatClock(row.occurredAtUtc, timeZone);
-      const label = row.resourceId ? `${row.resourceType} · ${row.resourceId.slice(0, 8)}` : row.resourceType;
-      return {
+      const resourceLabel = formatAuditResourceType(row.resourceType);
+      const label = row.resourceId ? `${resourceLabel} · ${row.resourceId.slice(0, 8)}` : resourceLabel;
+      const entry: AuditEntryVM = {
         id: row.id,
         at: `${datePart} ${timePart}`,
         actor: row.actor
           ? { kind: "hr", name: row.actor.role === "IT" ? `${row.actor.name} (IT)` : row.actor.name }
           : { kind: "system", name: actorLabelOf(row.afterValues) ?? "System" },
-        action: row.action,
+        action: formatAuditAction(row.action),
         category: cat,
         record: {
           label,
           href: missing.has(`${row.resourceType}:${row.resourceId}`) ? undefined : recordHref(row.resourceType, row.resourceId),
         },
-        change: summarizeChange(row.beforeValues, after, row.action),
-        detail: buildDetail(row.beforeValues, after, row.correlationId),
+        change: summarizeAuditChange(row.beforeValues, after, row.action, timeZone),
+        detail: buildAuditDetail(row.beforeValues, after, row.correlationId, timeZone),
       };
+      return { entry, rawAction: row.action, rawResource: row.resourceType };
     })
-    .filter((entry) => {
+    .filter(({ entry, rawAction, rawResource }) => {
       if (category !== "all" && entry.category !== category) return false;
       if (!needle) return true;
-      return `${entry.record.label} ${entry.action} ${entry.change} ${entry.actor.name}`
+      return `${entry.record.label} ${entry.action} ${rawAction} ${rawResource} ${entry.change} ${entry.actor.name}`
         .toLowerCase()
         .includes(needle);
-    });
+    })
+    .map(({ entry }) => entry);
 
   const offset = readAll && filters.cursor ? matches.findIndex((entry) => entry.id === filters.cursor) + 1 : 0;
   const entries = filters.exportAll ? matches : matches.slice(offset, offset + limit);

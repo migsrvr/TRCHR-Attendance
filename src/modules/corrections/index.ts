@@ -23,6 +23,7 @@ import type { ActiveInternActor, AuthenticatedActor } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { invalidateHoursCache } from "@/lib/db/hours-cache";
 import { pickPolicyInEffect } from "@/lib/db/policy-in-effect";
+import { getOfficeHolidayDates, getOfficeWorkdays } from "@/lib/db/workdays";
 import { AppError } from "@/lib/http/errors";
 import { canonicalPayloadHash, getDbErrorCode, withTransientDbRetry } from "@/lib/http/guard";
 import { hrReasonLabel, type CorrectionReason, type RecordedDay } from "@/lib/ui/correction-form";
@@ -736,7 +737,7 @@ export async function decideCorrection(input: DecideCorrectionInput): Promise<De
           afterValues: {
             status: nextStatus,
             requestVersion: updatedReq.requestVersion,
-            summary: `${nextStatus} correction for ${internship.intern.name} (${dateToIso(req.attendanceDate)})`,
+            summary: `${nextStatus === "APPROVED" ? "Approved" : nextStatus === "REJECTED" ? "Rejected" : "Asked for more info on"} correction for ${internship.intern.name} (${dateToIso(req.attendanceDate)})`,
           },
           correlationId: input.correlationId,
         });
@@ -1071,7 +1072,7 @@ export async function listForReview(filters: {
   readonly from?: string;
   readonly to?: string;
 }): Promise<ReviewQueueVM> {
-  const [office, departments, requests] = await Promise.all([
+  const [office, departments, requests, workdayList, holidayDates] = await Promise.all([
     prisma.office.findFirst({ select: { timezone: true } }),
     prisma.department.findMany({ orderBy: { name: "asc" }, select: { name: true } }),
     prisma.correctionRequest.findMany({
@@ -1097,6 +1098,8 @@ export async function listForReview(filters: {
       },
       orderBy: { submittedAtUtc: "asc" },
     }),
+    getOfficeWorkdays(),
+    getOfficeHolidayDates(),
   ]);
 
   const timeZone = office?.timezone ?? "Asia/Manila";
@@ -1110,7 +1113,9 @@ export async function listForReview(filters: {
 
     const ageDays = Math.max(0, Math.floor((now.getTime() - req.submittedAtUtc.getTime()) / (24 * 60 * 60 * 1000)));
     const ageWorkdays =
-      req.status === "PENDING" ? workdaysBetween(officeDateIso(req.submittedAtUtc, timeZone), todayIso) : 0;
+      req.status === "PENDING"
+        ? workdaysBetween(officeDateIso(req.submittedAtUtc, timeZone), todayIso, workdayList, holidayDates)
+        : 0;
 
     const latestJev = req.assessments[0];
     const jevTyped =
@@ -1265,8 +1270,8 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
   dayEndUtc.setUTCHours(dayEndUtc.getUTCHours() + 14);
 
   // Not location_evidence: it holds the photos. The fields shown are read below.
-  const dayScans = (
-    await prisma.attendanceScan.findMany({
+  const [rawDayScans, workdayList, holidayDates] = await Promise.all([
+    prisma.attendanceScan.findMany({
       where: {
         internshipId: req.internshipId,
         receivedAtUtc: { gte: dayStartUtc, lte: dayEndUtc },
@@ -1280,8 +1285,11 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
         checkpoint: { select: { name: true } },
       },
       orderBy: { receivedAtUtc: "asc" },
-    })
-  ).filter((scan) => officeDateIso(scan.receivedAtUtc, timeZone) === dateIso);
+    }),
+    getOfficeWorkdays(req.internship.officeId),
+    getOfficeHolidayDates(req.internship.officeId),
+  ]);
+  const dayScans = rawDayScans.filter((scan) => officeDateIso(scan.receivedAtUtc, timeZone) === dateIso);
   const scanEvidence = await readScanEvidenceSummaries(dayScans.map((scan) => scan.id));
 
   const evidence: ReviewEvidenceVM[] = dayScans.map((scan) => {
@@ -1351,11 +1359,18 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
   }
 
   const ageWorkdays =
-    req.status === "PENDING" ? workdaysBetween(officeDateIso(req.submittedAtUtc, timeZone), todayIso) : 0;
+    req.status === "PENDING"
+      ? workdaysBetween(officeDateIso(req.submittedAtUtc, timeZone), todayIso, workdayList, holidayDates)
+      : 0;
 
   const history = [
     ...req.reviews.map((rev) => ({
-      label: `HR ${rev.decision.toLowerCase().replace("_", " ")} by ${rev.reviewer.name}`,
+      label:
+        rev.decision === "APPROVE"
+          ? `Approved by ${rev.reviewer.name}`
+          : rev.decision === "REJECT"
+            ? `Rejected by ${rev.reviewer.name}`
+            : `More info requested by ${rev.reviewer.name}`,
       atLabel: `${formatShortDate(officeDateIso(rev.reviewedAtUtc, timeZone))} · ${formatClock(rev.reviewedAtUtc, timeZone)}`,
     })),
     {
@@ -1411,7 +1426,7 @@ export async function getCorrectionForReview(id: string): Promise<ReviewDetailVM
     ],
     jev,
     evidence,
-    evidenceNote: evidence.length === 0 ? `No scans recorded on ${formatShortDate(dateIso)}, accepted or rejected.` : undefined,
+    evidenceNote: evidence.length === 0 ? `No scans recorded on ${formatShortDate(dateIso)}, accepted or refused.` : undefined,
     history,
     decisionNote: req.reviews[0]?.note ?? undefined,
   };

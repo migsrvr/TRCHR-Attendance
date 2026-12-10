@@ -56,10 +56,12 @@ export function OfficeSetupView({
       {data.schemaBehind ? (
         <SchemaBehindNotice detail="Until then the office Wi-Fi list can't be read or changed. Everything else here works." />
       ) : null}
-      <ExampleValuesBanner>
-        Radius, accuracy and policy numbers below are placeholders until HR confirms them and they are tested at the real
-        entrance on interns&apos; phones.
-      </ExampleValuesBanner>
+      {mock || data.office.settingsVersion <= 1 ? (
+        <ExampleValuesBanner>
+          Radius, accuracy and policy numbers below are placeholders until HR confirms them and they are tested at the real
+          entrance on interns&apos; phones.
+        </ExampleValuesBanner>
+      ) : null}
 
       <div className="flex flex-wrap items-stretch gap-5">
         <Card labelledBy="office-title" className="flex shrink grow basis-[420px] flex-col">
@@ -130,7 +132,7 @@ export function OfficeSetupView({
         <CardHeader
           id="qr-title"
           title="QR checkpoints"
-          description="Printed posters at the entrance, rotated monthly or whenever needed. Each holds a signed checkpoint reference, never intern details."
+          description="Printed posters at the entrance, rotated monthly or whenever needed. Each holds a signed QR poster code, never intern details."
           action={
             canEdit ? (
             <div className="flex flex-wrap items-center justify-end gap-2">

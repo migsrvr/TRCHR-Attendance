@@ -1,10 +1,11 @@
-import { ChevronRight, QrCode } from "lucide-react";
+import { CalendarDays, ChevronRight, QrCode } from "lucide-react";
 import Link from "next/link";
 
 import { DayTimeline } from "@/components/attendance/day-timeline";
 import { HoursProgress } from "@/components/attendance/hours-progress";
 import { ButtonLink } from "@/components/ui/button";
 import { StatusMark } from "@/components/ui/status-mark";
+import { HOLIDAY_TYPE_LABELS } from "@/lib/holidays/ph-presets";
 import { formatLongDate, formatShortDate } from "@/lib/ui/format";
 import { internTodayStatus } from "@/lib/ui/status";
 import type { InternHomeVM } from "@/lib/ui/view-models";
@@ -33,6 +34,21 @@ export function HomeView({ data }: { data: InternHomeVM }) {
         </p>
       </div>
 
+      {data.todayHoliday ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-card border border-border bg-card px-4 py-3 text-[13px] leading-[19px]"
+        >
+          <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <p className="text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              Today is a holiday · {data.todayHoliday.name}
+            </span>{" "}
+            ({HOLIDAY_TYPE_LABELS[data.todayHoliday.type]}). You don&apos;t need to scan in today; if you do work, your hours will still count.
+          </p>
+        </div>
+      ) : null}
+
       <section className="rounded-panel border border-border bg-card p-4 shadow-card">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-semibold leading-5">Today</h2>
@@ -52,9 +68,9 @@ export function HomeView({ data }: { data: InternHomeVM }) {
 
         <p className="mt-3 text-[13px] leading-[19px]">
           {openSince
-            ? "Scan OUT before you leave. Today's hours count once the session is closed."
+            ? "Scan OUT before you leave. Today's hours count once you scan OUT."
             : scansToday
-              ? "Back in the office? Scan IN to start another session."
+              ? "Back in the office? Scan IN again."
               : "Scan the IN code at the entrance when you arrive."}
         </p>
 

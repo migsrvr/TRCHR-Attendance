@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refres
 
 import { AttendanceView } from "@/components/views/hr/attendance-view";
 import { DepartmentsView } from "@/components/views/hr/departments-view";
+import { HolidaysView } from "@/components/views/hr/holidays-view";
 import { InternProfileView } from "@/components/views/hr/intern-profile-view";
 import { InternsView } from "@/components/views/hr/interns-view";
 import { OfficeSetupView } from "@/components/views/hr/office-setup-view";
@@ -21,6 +22,7 @@ import { allowedFor } from "@/lib/auth/permissions";
 import {
   getAttendance,
   getDepartments,
+  getHolidaysSetup,
   getInternList,
   getInternProfile,
   getOfficeSetup,
@@ -92,5 +94,12 @@ describe("IT views", () => {
     expect(departments).toContain("View only.");
     expect(departments).not.toContain("Add department");
     expect(departments).not.toContain(">Rename<");
+
+    const holidays = renderToStaticMarkup(<HolidaysView data={await getHolidaysSetup()} mock allow={IT} />);
+    expect(holidays).toContain("View only.");
+    expect(holidays).not.toContain("Add holiday");
+    expect(holidays).not.toContain("Load PH holidays");
+    expect(holidays).not.toContain(">Edit<");
+    expect(holidays).not.toContain(">Delete<");
   });
 });

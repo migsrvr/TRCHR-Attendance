@@ -30,6 +30,24 @@ describe("HomeView", () => {
     expect(html).toContain("Scan IN");
     expect(html).not.toContain("/corrections/corr-");
   });
+
+  it("shows a quiet holiday banner when today is a configured holiday", async () => {
+    const home = await getInternHome();
+    const normalHtml = renderToStaticMarkup(<HomeView data={home} />);
+    expect(normalHtml).not.toContain("Today is a holiday");
+
+    const holidayHtml = renderToStaticMarkup(
+      <HomeView
+        data={{
+          ...home,
+          todayHoliday: { date: home.todayIso, name: "Independence Day", type: "REGULAR" },
+        }}
+      />,
+    );
+    expect(holidayHtml).toContain("Today is a holiday · Independence Day");
+    expect(holidayHtml).toContain("Regular holiday");
+    expect(holidayHtml).toContain("your hours will still count");
+  });
 });
 
 describe("HistoryView", () => {
@@ -60,13 +78,48 @@ describe("HistoryView", () => {
     expect(html).toContain("No attendance recorded in September 2026");
     expect(html).toContain('href="/history?month=2026-10"');
   });
+
+  it("renders unworked holiday rows without a correction link and tags worked holidays", async () => {
+    const history = await getInternHistory("2026-10");
+    const html = renderToStaticMarkup(
+      <HistoryView
+        data={{
+          ...history,
+          days: [
+            {
+              dateIso: "2026-10-12",
+              sessions: [],
+              creditedMinutes: null,
+              kind: "holiday",
+              holidayName: "Company foundation day",
+              holidayType: "OFFICE_CLOSURE",
+            },
+            {
+              dateIso: "2026-10-13",
+              sessions: [{ start: "09:00", end: "18:00" }],
+              creditedMinutes: 480,
+              kind: "complete",
+              holidayName: "Special office day",
+              holidayType: "SPECIAL_NON_WORKING",
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain("Holiday · Company foundation day");
+    expect(html).toContain("Office closure");
+    expect(html).not.toContain("Request a correction");
+    expect(html).not.toContain('href="/corrections/new?date=2026-10-12"');
+    expect(html).toContain("Holiday · Special office day");
+    expect(html).toContain("8h 00m");
+  });
 });
 
 describe("CorrectionsView", () => {
   it("lists open and decided requests with the right status and outcome", async () => {
     const html = renderToStaticMarkup(<CorrectionsView data={await getInternCorrections()} />);
     expect(html).toContain('href="/corrections/new"');
-    expect(html).toContain("Thu, Oct 15 · Forgot to scan OUT");
+    expect(html).toContain("Thu, Oct 15 · Missed Time out");
     expect(html).toContain("You proposed Time out");
     expect(html).toContain("Waiting on HR");
     expect(html).toContain("+7h 35m");

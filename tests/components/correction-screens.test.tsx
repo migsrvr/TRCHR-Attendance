@@ -45,7 +45,7 @@ describe("CorrectionDetailView", () => {
   it("shows the change, the thread and a reply box for an open request", async () => {
     const detail = (await getCorrectionDetail("corr-oct15"))!;
     const html = renderToStaticMarkup(<CorrectionDetailView data={detail} mock />);
-    expect(html).toContain("Thu, Oct 15 · Forgot to scan OUT");
+    expect(html).toContain("Thu, Oct 15 · Missed Time out");
     expect(html).toContain("Waiting on HR");
     expect(html).toContain("18:05");
     expect(html).toContain("8h 01m");

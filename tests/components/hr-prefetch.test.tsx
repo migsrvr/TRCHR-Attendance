@@ -37,6 +37,9 @@ describe("HR link prefetching", () => {
     const sidebar = prefetchOf(html, "/hr/interns");
     expect(sidebar.length).toBeGreaterThan(0);
     expect(sidebar).not.toContain("false");
+    const holidays = prefetchOf(html, "/hr/setup/holidays");
+    expect(holidays.length).toBeGreaterThan(0);
+    expect(holidays).not.toContain("false");
   });
 
   it("does not prefetch intern rows, tabs or pages", async () => {

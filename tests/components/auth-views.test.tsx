@@ -62,6 +62,13 @@ describe("SetPasswordForm", () => {
     expect(html).not.toMatch(/reset/i);
   });
 
+  it("shows IT wording for an IT setup link", async () => {
+    const link = { ...(await getSetupLink("demo-hr"))!, role: "IT" as const };
+    const html = renderToStaticMarkup(<SetPasswordForm link={link} token="demo-it" mock />);
+    expect(html).toContain("Your IT account is ready.");
+    expect(html).not.toContain("Your HR account is ready.");
+  });
+
   it("asks an active intern for a new password, not a first-time setup", async () => {
     const link = { ...(await getSetupLink("demo-intern"))!, purpose: "reset" as const };
     const html = renderToStaticMarkup(<SetPasswordForm link={link} token="demo-intern" mock />);
