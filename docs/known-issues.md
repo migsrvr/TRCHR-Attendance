@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-17.
 
 ## Open bugs
 
@@ -22,6 +22,14 @@ No known open bugs.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `docs/refresh-status`: stale project docs
+- `handoff.md` and `project-status.md` still called PRs #33–#35 "stacked, waiting for review". They are merged; migration `0006_office_holidays` is now an open check (confirm it is on production and `/api/v1/health/ready` reports ok).
+- `vercel-deployment.md` said nothing was deployed. It now says the app is live, Vercel deploys from `main`, and the old `production` branch is not used.
+- `qa-automation.md` still listed the first-frame poster test as `fixme` (fixed in PR #11), gave two different Claude QA turn limits (now 150, as in `claude-qa.yml`), and did not say the nightly schedule has never run (all runs were started by hand).
+- `environment-and-apis.md` had an old absolute path on someone's laptop, and now marks Supabase, Render and Railway as not used (production is Vercel and Neon).
+- HR guide chapters 10 and 13: an IT account is not required. The code only stops disabling the last active HR or IT account, and HR may invite the first IT account while none is active or waiting for setup.
+- README: Node 20+ (CI uses Node 24).
 
 ### `feat/holiday-calendar`: Office-scoped Holiday Calendar and PH presets
 - New migration `0006_office_holidays` (`holiday` table and `HolidayType` enum: `REGULAR`, `SPECIAL_NON_WORKING`, `OFFICE_CLOSURE`, unique on `(office_id, date)`). **Apply it to production before merging.**

@@ -6,7 +6,7 @@ This guide documents every environment variable in `.env` / `.env.local`, **whic
 
 ## 1. `.env` vs `.env.local` (Where to Put Them)
 
-Both files live in the **repository root** (`c:\Users\Miggy\Documents\TRCHR\`) and are gitignored in `.gitignore`.
+Both files live in the **repository root** (next to `package.json`) and are gitignored in `.gitignore`.
 
 | File | Loaded by Next.js (`dev`, `build`, `start`) | Loaded by Prisma CLI (`migrate deploy`, `studio`) | Recommended Use |
 | --- | --- | --- | --- |
@@ -47,10 +47,12 @@ The database must run **PostgreSQL 16+** and allow `CREATE EXTENSION IF NOT EXIS
 
 `TEST_DATABASE_URL` must be a **throwaway** database. The integration tests leave rows behind and run the photo purge across the whole database. See "Database tests" below.
 
+Production uses **Neon** (with the app on Vercel). Supabase, Render and Railway are not used; they are listed only as other options.
+
 Where to get one:
-1. **Neon (Free tier, fast setup):** <https://neon.tech> → Create Project (Postgres 16+) → Copy the **Connection String** (use the pooled/direct URL with `?sslmode=require`).
-2. **Supabase (Free tier):** <https://supabase.com> → New Project → **Settings → Database → Connection string (URI)** (port `5432` direct connection is best for `prisma migrate deploy`).
-3. **Render / Railway:** <https://render.com> or <https://railway.app> → Add PostgreSQL → Copy the external/internal `DATABASE_URL`.
+1. **Neon (Free tier, used in production):** <https://neon.tech> → Create Project (Postgres 16+) → Copy the **Connection String** (use the pooled/direct URL with `?sslmode=require`).
+2. **Supabase (Free tier, not used):** <https://supabase.com> → New Project → **Settings → Database → Connection string (URI)** (port `5432` direct connection is best for `prisma migrate deploy`).
+3. **Render / Railway (not used):** <https://render.com> or <https://railway.app> → Add PostgreSQL → Copy the external/internal `DATABASE_URL`.
 4. **Local Windows PostgreSQL:** Install via `winget install PostgreSQL.PostgreSQL.16` or <https://www.postgresql.org/download/windows/>, create database `trchr_dev` (and `trchr_test` for integration tests), and set:
    ```env
    DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/trchr_dev?schema=public"

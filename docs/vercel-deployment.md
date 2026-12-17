@@ -1,6 +1,6 @@
 # Vercel Deployment Guide
 
-How to run the pilot on **Vercel** with **Neon PostgreSQL**. Nothing here has been deployed yet.
+How to run the pilot on **Vercel** with **Neon PostgreSQL**. The app is live at https://trchr-attendance.vercel.app (Vercel project `trchr-attendance`) since early December 2026. Vercel deploys from `main`: merging a pull request into `main` deploys it. The old `production` branch is out of date and is not used for deploys.
 
 ---
 
@@ -88,7 +88,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ## 5. Deploy steps
 
-1. Merge the finished branch into the branch Vercel deploys from. Sign in to Vercel with the GitHub account that owns the repository.
+1. Merge the finished branch into `main` (the branch Vercel deploys from). Sign in to Vercel with the GitHub account that owns the repository.
 2. Create the Vercel project: framework Next.js, install `npm ci`, build `npm run build`.
 3. Add the variables from section 4.
 4. From a laptop, with `DATABASE_URL` and `DIRECT_URL` set to the **production** database in that shell only:
