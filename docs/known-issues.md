@@ -23,6 +23,10 @@ No known open bugs.
 
 ## Fixed
 
+### `chore/local-test-db`: database tests on a laptop without PostgreSQL
+- Database and real-mode tests needed a local PostgreSQL, so on a fresh laptop they only ran in CI. `compose.test.yml` now starts a throwaway PostgreSQL 17 in Docker (in memory, port 5433), and `npm run test:integration:local` / `test:e2e:real:local` / `test:local` run against it. The script sets every database address itself and refuses a non-local host, so `.env` can never send a test run to Neon.
+- After a passing run only a summary in `test-summaries/` (git-ignored, newest 20) is kept; test outputs, the real-mode build and the container are removed. A failing run keeps everything for debugging. See `docs/qa-automation.md`.
+
 ### `docs/refresh-status`: stale project docs
 - `handoff.md` and `project-status.md` still called PRs #33–#35 "stacked, waiting for review". They are merged; migration `0006_office_holidays` is now an open check (confirm it is on production and `/api/v1/health/ready` reports ok).
 - `vercel-deployment.md` said nothing was deployed. It now says the app is live, Vercel deploys from `main`, and the old `production` branch is not used.
