@@ -23,6 +23,13 @@ No known open bugs.
 
 ## Fixed
 
+### `fix/ios-location`: scans on iPhones failed at the location step
+- Cause (likely; no refused scans were stored, so it failed on the phone): the scan asked for the location only after the selfie, with one cold high-accuracy request (`getCurrentPosition`, 15 s). Indoors, iPhones often answer such a request with "position unavailable" (code 2) or let it time out, and the scan ended on "Your phone couldn't find your location" or "Couldn't get your location in time".
+- Fix: `startLocationTracker` in `src/lib/device/location.ts` watches the location (high accuracy) from the moment the server accepts the QR code, so the GPS warms up during the selfie. The location step uses the newest reading if it was taken after the scan started and is at most 20 s old; otherwise it asks again, tries normal accuracy after 12 s or after a code 2 or 3, and gives up after 25 s. Code 1 still shows the "Location is off" screen. The watch stops at the save, on a failure, when the page is hidden and when leaving the page. Server rules are unchanged (`LOCATION_PRE_INTENT`, 30 s age limit, accuracy limit), so a normal-accuracy reading that is too rough is refused as before.
+- The two location failure screens now list the settings to check for the phone (iPhone: Location Services, Safari Websites "While Using the App", Precise Location). The welcome and scan screens now say the location is "read only while you scan".
+- Not checked on a real iPhone yet; Chromium tests cannot show iOS GPS behaviour. The first-run "Allow location" page was left as it is: it already counts a slow or unavailable fix as allowed.
+- Tests: `tests/unit/device-location.test.ts` (fake geolocation: old readings ignored, warm reading reused, stale reading waits, normal-accuracy fallback, denied, overall timeout, watch cleared), `tests/unit/ui-scan-copy.test.ts`, and the real-mode Time in test now checks the watch runs during the selfie and its reading is used with no extra request. The sample-data scan tests set the location once the selfie screen shows.
+
 ### `chore/local-test-db`: database tests on a laptop without PostgreSQL
 - Database and real-mode tests needed a local PostgreSQL, so on a fresh laptop they only ran in CI. `compose.test.yml` now starts a throwaway PostgreSQL 17 in Docker (in memory, port 5433), and `npm run test:integration:local` / `test:e2e:real:local` / `test:local` run against it. The script sets every database address itself and refuses a non-local host, so `.env` can never send a test run to Neon.
 - After a passing run only a summary in `test-summaries/` (git-ignored, newest 20) is kept; test outputs, the real-mode build and the container are removed. A failing run keeps everything for debugging. See `docs/qa-automation.md`.
@@ -201,7 +208,8 @@ No known open bugs.
 - **Prisma loads `.env`.** Integration tests must override every value they rely on (for example clear `QR_SIGNING_KEYS_JSON`), or the developer's keyring wins.
 - **The database exclusion constraint ignores open sessions.** Overlap checks involving an open session must be done in code, and only for the same date.
 - **Replace a link only after the email is sent.**
-- **Chromium's fake GPS keeps the time it was set.** Set the location after the scan starts, or the server answers `LOCATION_PRE_INTENT`.
+- **Chromium's fake GPS keeps the time it was set.** Set the location after the scan starts (once the selfie screen shows), in sample-data tests too: the phone ignores readings from before the scan, and the server answers `LOCATION_PRE_INTENT` to them.
+- **One cold high-accuracy location request is not enough on iPhones.** Start watching early, accept only readings newer than the scan, and fall back to normal accuracy before giving up.
 - **Browser tests should follow a `next/link` with `page.goto(href)`, not a click**, unless client navigation is what is being tested (a Next.js 15 bug lost some clicks; fixed by Next.js 16).
 - **Playwright MCP keeps Chromium's sandbox on; Playwright Test turns it off.** On Ubuntu 24.04 runners the MCP browser needs `kernel.apparmor_restrict_unprivileged_userns=0`. An empty QA report only means "clean" if the browser started.
 - **Posters signed seconds apart are near-identical.** Retrying a QR test by signing a new poster is not an independent try; vary the drawing instead.

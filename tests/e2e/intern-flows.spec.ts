@@ -1,8 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { expectStylesLoaded, watchPageErrors } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 } });
+
+/**
+ * Chromium stamps an emulated position with the time it was set, and the scan
+ * ignores readings from before it started; set it once the selfie screen shows.
+ */
+async function takeSelfieWithFreshFix(page: Page, context: BrowserContext, action: "Time in" | "Time out") {
+  await expect(page.getByRole("heading", { name: `Take a quick selfie to save ${action}` })).toBeVisible();
+  await context.setGeolocation({ latitude: 14.5547, longitude: 121.0244, accuracy: 10 });
+  await page.getByTestId("confirm-selfie-btn").click();
+}
 
 test.describe("Intern mobile flows", () => {
   test("dashboard, history, and tab bar stay cleanly inside 100dvh phone viewport", async ({ page }) => {
@@ -51,13 +61,12 @@ test.describe("Intern mobile flows", () => {
   test("a Time in goes from the office code through selfie and location to saved", async ({ page, context }) => {
     const errors = watchPageErrors(page);
     await context.grantPermissions(["geolocation", "camera"]);
-    await context.setGeolocation({ latitude: 14.5547, longitude: 121.0244, accuracy: 10 });
 
     // Opening the panel before React has taken over the page reports a hydration mismatch.
     await page.goto("/scan?camera=off", { waitUntil: "networkidle" });
     await page.getByText(/Developer tools/).click();
     await page.getByRole("button", { name: "IN code" }).click();
-    await page.getByTestId("confirm-selfie-btn").click();
+    await takeSelfieWithFreshFix(page, context, "Time in");
     await expect(page.getByText("Time in saved")).toBeVisible({ timeout: 20_000 });
 
     errors.assertClean();
@@ -69,12 +78,11 @@ test.describe("Intern mobile flows", () => {
   }) => {
     const errors = watchPageErrors(page);
     await context.grantPermissions(["geolocation", "camera"]);
-    await context.setGeolocation({ latitude: 14.5547, longitude: 121.0244, accuracy: 10 });
 
     await page.goto("/scan?camera=off", { waitUntil: "networkidle" });
     await page.getByText(/Developer tools/).click();
     await page.getByRole("button", { name: "IN code" }).click();
-    await page.getByTestId("confirm-selfie-btn").click();
+    await takeSelfieWithFreshFix(page, context, "Time in");
     await expect(page.getByText("Time in saved")).toBeVisible({ timeout: 20_000 });
 
     // Back on the scanner, the session opened by this scan is shown.
@@ -83,7 +91,7 @@ test.describe("Intern mobile flows", () => {
 
     await page.getByText(/Developer tools/).click();
     await page.getByRole("button", { name: "OUT code" }).click();
-    await page.getByTestId("confirm-selfie-btn").click();
+    await takeSelfieWithFreshFix(page, context, "Time out");
     await expect(page.getByText("Time out saved")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Credited today")).toBeVisible();
 

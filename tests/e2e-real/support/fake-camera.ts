@@ -118,6 +118,47 @@ export async function takeFreshFix(context: BrowserContext, jitterMeters = 0) {
   await context.setGeolocation(officeFix(jitterMeters));
 }
 
+export interface GeolocationCalls {
+  watches: number;
+  requests: number;
+  /** Timestamp of the newest reading a watch received, or 0. */
+  lastWatchFixAt: number;
+}
+
+/**
+ * Counts the page's location requests, so a test can see that the scan
+ * watched the location during the selfie and reused that reading.
+ * Call before opening the page.
+ */
+export async function recordGeolocationCalls(page: Page) {
+  await page.addInitScript(() => {
+    const geo = navigator.geolocation;
+    const calls = { watches: 0, requests: 0, lastWatchFixAt: 0 };
+    (window as unknown as { __geoCalls: typeof calls }).__geoCalls = calls;
+    const watch = geo.watchPosition.bind(geo);
+    const current = geo.getCurrentPosition.bind(geo);
+    geo.watchPosition = (success, error, options) => {
+      calls.watches += 1;
+      return watch(
+        (position) => {
+          calls.lastWatchFixAt = Math.max(calls.lastWatchFixAt, position.timestamp);
+          success(position);
+        },
+        error,
+        options,
+      );
+    };
+    geo.getCurrentPosition = (success, error, options) => {
+      calls.requests += 1;
+      current(success, error, options);
+    };
+  });
+}
+
+export function geolocationCalls(page: Page): Promise<GeolocationCalls> {
+  return page.evaluate(() => (window as unknown as { __geoCalls: GeolocationCalls }).__geoCalls);
+}
+
 /**
  * A phone-sized Chromium whose camera shows `cameraFile`, with camera and
  * location allowed and the location set near the office pin.

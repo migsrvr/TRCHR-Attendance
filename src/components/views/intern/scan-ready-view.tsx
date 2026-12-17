@@ -110,7 +110,7 @@ export function ScanReadyView({
 
       <p className="flex shrink-0 items-start gap-2 text-xs leading-[18px] text-muted-foreground [@media(max-height:700px)]:hidden">
         <MapPin aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-        Your location is checked once, only at the moment you scan. Your name comes from your account.
+        Your location is read only while you scan. Your name comes from your account.
       </p>
 
       {devPanel}

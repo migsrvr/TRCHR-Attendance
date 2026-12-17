@@ -13,7 +13,14 @@ import {
   waitForMail,
 } from "./support/app";
 import { APP_ORIGIN, addDays, officeToday, previousWorkday } from "./support/env";
-import { posterFrame, takeFreshFix, withPhone, writeCameraFile } from "./support/fake-camera";
+import {
+  geolocationCalls,
+  posterFrame,
+  recordGeolocationCalls,
+  takeFreshFix,
+  withPhone,
+  writeCameraFile,
+} from "./support/fake-camera";
 
 const cameraDir = mkdtempSync(path.join(tmpdir(), "trchr-e2e-camera-"));
 test.afterAll(() => rmSync(cameraDir, { recursive: true, force: true }));
@@ -35,11 +42,18 @@ test.describe("Real mode: attendance", () => {
     // Time in, on a phone raised to the Time in poster.
     const signedIn = await withPhone(testInfo, "Time in phone", { cameraFile: timeInCamera, jitterMeters: 3 }, async (phone) => {
       await finishInternSetup(phone.page, setupLinkFrom(await waitForMail(intern.email)), password);
+      await recordGeolocationCalls(phone.page);
       await phone.page.goto("/scan");
       await expect(phone.page.getByRole("heading", { name: "Take a quick selfie to save Time in" })).toBeVisible();
+      // The location is already being watched while the selfie screen shows.
+      expect((await geolocationCalls(phone.page)).watches).toBe(1);
+      const fixSetAt = Date.now();
       await takeFreshFix(phone.context, 3);
+      await expect.poll(async () => (await geolocationCalls(phone.page)).lastWatchFixAt).toBeGreaterThanOrEqual(fixSetAt - 1_000);
       await phone.page.getByTestId("confirm-selfie-btn").click();
       await expect(phone.page.getByRole("heading", { name: "Time in saved" })).toBeVisible({ timeout: 30_000 });
+      // The reading taken during the selfie was used: no extra request was needed.
+      expect((await geolocationCalls(phone.page)).requests).toBe(0);
 
       // Done reopens the camera on the same page; the IN poster again records nothing new.
       await phone.page.getByRole("button", { name: "Done" }).click();

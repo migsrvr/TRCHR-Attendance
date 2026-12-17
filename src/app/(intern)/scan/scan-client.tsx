@@ -6,7 +6,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { InternShell } from "@/components/shell/intern-shell";
 import { ScanCheckingView } from "@/components/views/intern/scan-checking-view";
 import { ScanReadyView } from "@/components/views/intern/scan-ready-view";
-import { getFreshLocation, LocationError } from "@/lib/device/location";
+import { browserGeolocation, LocationError, startLocationTracker, type LocationTracker } from "@/lib/device/location";
 import { captureLiveVideoFrame, createSyntheticDevPhotoFrame } from "@/lib/device/photo-capture";
 import { cameraSupport, classifyCameraError } from "@/lib/device/platform";
 import { confirmDecodeHaptic, startQrCamera, type QrCameraHandle } from "@/lib/device/qr-camera";
@@ -47,7 +47,6 @@ const DevPanel = dynamic(() => import("./dev-panel").then((m) => m.DevPanel));
 
 /** A save that hasn't answered by now is treated as a lost response (Technical Design section 6). */
 const REQUEST_TIMEOUT_MS = 12_000;
-const LOCATION_TIMEOUT_MS = 15_000;
 
 export interface MockSettings {
   scenario: MockScenario;
@@ -71,6 +70,10 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
   const videoRef = useRef<HTMLVideoElement>(null);
   /** When the intent answered, on this phone's clock. */
   const intentReceivedAtRef = useRef(0);
+  /** Server clock in the intent answer, to restate the location time in server time. */
+  const intentServerNowRef = useRef<string | undefined>(undefined);
+  /** Watches the location from the accepted QR code until the fix is taken. */
+  const locationRef = useRef<LocationTracker | null>(null);
   const cameraOff = mock?.cameraOff ?? false;
   // A wall photo still being taken when the intern starts over must not land on the next scan.
   const [wallPhotoRound] = useState(createLatestOnly);
@@ -146,16 +149,59 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
     };
   }, [cameraWanted, cameraOff, wallPhotoRound]);
 
+  // Location: watched during the selfie and location steps so the GPS has time to
+  // warm up (cold single requests often fail indoors on iPhones). Stops on any other
+  // step, when the page is hidden, and on leaving the page.
+  const watchKey =
+    state.status === "checking" && !state.rechecking && (state.step === "selfie" || state.step === "location") && pageVisible
+      ? state.requestKey
+      : null;
+  useEffect(() => {
+    if (!watchKey) return;
+    const tracker = startLocationTracker(browserGeolocation(), { notBeforeMs: intentReceivedAtRef.current });
+    locationRef.current = tracker;
+    return () => {
+      tracker.stop();
+      if (locationRef.current === tracker) locationRef.current = null;
+    };
+  }, [watchKey]);
+
+  // Location step: take the warmed-up fix, or wait for a fresh one.
+  const locationKey = state.status === "checking" && state.step === "location" && pageVisible ? state.requestKey : null;
+  useEffect(() => {
+    const tracker = locationRef.current;
+    if (!locationKey || !tracker) return;
+    let cancelled = false;
+    tracker.getFix().then(
+      (location) => {
+        if (cancelled) return;
+        const capturedAtUtc = alignToServerClock(
+          location.capturedAtUtc,
+          intentServerNowRef.current,
+          intentReceivedAtRef.current,
+        );
+        dispatch({ type: "location-ok", location: { ...location, capturedAtUtc } });
+      },
+      (error: unknown) => {
+        if (cancelled) return;
+        const reason = error instanceof LocationError ? error.reason : "location-unavailable";
+        dispatch(reason === "denied" ? { type: "location-denied" } : { type: "failed", failure: { reason } });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [locationKey]);
+
   // Checking: one step per state; the reducer moves us to the next.
   useEffect(() => {
     if (state.status !== "checking") return;
-    // The selfie screen drives this step, with no request running and no timeout.
-    if (state.step === "selfie") return;
+    // The selfie screen drives the selfie step; the location effect above drives the location step.
+    if (state.step === "selfie" || state.step === "location") return;
 
     let cancelled = false;
     const controller = new AbortController();
-    const timer =
-      state.step === "location" ? undefined : setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     const commitSavedReceipt = (receipt: ScanReceipt) => {
       if (receipt.action === "TIME_IN") {
@@ -174,16 +220,8 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
           const result = await api.createIntent(state.token, controller.signal);
           if (cancelled) return;
           intentReceivedAtRef.current = Date.now();
+          if (result.ok) intentServerNowRef.current = result.value.serverNowUtc;
           dispatch(result.ok ? { type: "intent-ok", intent: result.value } : { type: "failed", failure: result.failure });
-        } else if (state.step === "location") {
-          const location = await getFreshLocation(LOCATION_TIMEOUT_MS);
-          if (cancelled) return;
-          const capturedAtUtc = alignToServerClock(
-            location.capturedAtUtc,
-            state.intent?.serverNowUtc,
-            intentReceivedAtRef.current,
-          );
-          dispatch({ type: "location-ok", location: { ...location, capturedAtUtc } });
         } else if (state.rechecking) {
           const receipt = await api.getReceipt(state.requestKey, controller.signal);
           if (cancelled) return;
@@ -206,23 +244,17 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
           if (result.ok) commitSavedReceipt(result.value);
           else dispatch({ type: "failed", failure: result.failure });
         }
-      } catch (error) {
+      } catch {
         if (cancelled) return;
-        if (error instanceof LocationError) {
-          dispatch(
-            error.reason === "denied" ? { type: "location-denied" } : { type: "failed", failure: { reason: error.reason } },
-          );
-        } else {
-          // No answer: before saving this means nothing was sent; while saving it may have saved.
-          dispatch({ type: "timeout" });
-        }
+        // No answer: before saving this means nothing was sent; while saving it may have saved.
+        dispatch({ type: "timeout" });
       }
     };
     void run();
 
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
       controller.abort();
     };
   }, [state, api, selfieFrame, wallPosterFrame, context.timeZone]);
@@ -339,7 +371,7 @@ export function ScanClient({ context, mock }: { context: ScanContext; mock: Mock
     case "failed":
       body = (
         <ScanFailedView
-          copy={failureCopy(state.failure, state.attempted)}
+          copy={failureCopy(state.failure, state.attempted, device)}
           onReset={() => resetToScanner({ type: "reset" })}
         />
       );
