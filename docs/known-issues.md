@@ -31,6 +31,11 @@ No known open bugs.
 - HR guide chapters 10 and 13: an IT account is not required. The code only stops disabling the last active HR or IT account, and HR may invite the first IT account while none is active or waiting for setup.
 - README: Node 20+ (CI uses Node 24).
 
+### `chore/code-cleanup`: dead code and stale comments
+- Removed `void REVIEW_THRESHOLD_WORKDAYS;` from `src/modules/attendance/index.ts`; it only kept an unused import alive.
+- The DTR and audit CSV export routes checked `NODE_ENV === "test"` next to `isMockModeEnabled()`, which already covers tests and is always false in production. They now check `isMockModeEnabled()` only. New unit tests pin that, in production with no one signed in, both answer 401.
+- Fixed comments that still said the `/api/v1` scan routes and real HR accounts did not exist yet (`src/lib/scan/api.ts`, `src/lib/ui/view-models.ts`).
+
 ### `fix/ci-failures`: tests broken by the wording change
 - CI on `main` failed after PRs #34 and #35. The app was right; four tests still used old wording or loose locators. Test changes only.
 - `postgres-intern-delete.test.ts` looked for the audit entry by its code `intern.deleted`, but the audit list now shows the plain label ("Deleted intern"). It now looks for `formatAuditAction("intern.deleted")`.
