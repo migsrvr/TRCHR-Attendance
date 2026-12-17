@@ -46,3 +46,6 @@ blob-report/
 
 # Copied from node_modules by scripts/copy-zxing-wasm.mjs
 /public/vendor/
+
+# local test run summaries (scripts/test-db.mjs)
+test-summaries/

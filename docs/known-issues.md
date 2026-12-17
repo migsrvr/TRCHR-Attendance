@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-17.
 
 ## Open bugs
 
@@ -22,6 +22,10 @@ No known open bugs.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `chore/local-test-db`: database tests on a laptop without PostgreSQL
+- Database and real-mode tests needed a local PostgreSQL, so on a fresh laptop they only ran in CI. `compose.test.yml` now starts a throwaway PostgreSQL 17 in Docker (in memory, port 5433), and `npm run test:integration:local` / `test:e2e:real:local` / `test:local` run against it. The script sets every database address itself and refuses a non-local host, so `.env` can never send a test run to Neon.
+- After a passing run only a summary in `test-summaries/` (git-ignored, newest 20) is kept; test outputs, the real-mode build and the container are removed. A failing run keeps everything for debugging. See `docs/qa-automation.md`.
 
 ### `feat/holiday-calendar`: Office-scoped Holiday Calendar and PH presets
 - New migration `0006_office_holidays` (`holiday` table and `HolidayType` enum: `REGULAR`, `SPECIAL_NON_WORKING`, `OFFICE_CLOSURE`, unique on `(office_id, date)`). **Apply it to production before merging.**

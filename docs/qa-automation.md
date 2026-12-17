@@ -35,7 +35,13 @@ Secrets are generated for each run. The tests cover:
 - an intern files a correction, HR approves it, and the DTR shows 7h 00m;
 - one test marked `fixme` records a known app bug (see below).
 
-Run it locally against any empty local database:
+Run it locally with Docker Desktop open (see "Running database tests on your laptop" below):
+
+```bash
+npm run test:e2e:real:local
+```
+
+Or against any empty local database you run yourself:
 
 ```bash
 E2E_REAL_DATABASE_URL="postgresql://postgres@127.0.0.1:5432/trchr_e2e?schema=public" npm run test:e2e:real
@@ -70,6 +76,30 @@ sandbox and opens the app. If that check fails, or Claude writes
 treat this layer as a trial: if it cannot drive the browser, turn it off, or
 change the prompt to have Claude read the latest test results and propose new
 Playwright tests instead.
+
+## Running database tests on your laptop
+
+Needs Docker Desktop (WSL 2 engine) and nothing else: no local PostgreSQL.
+`compose.test.yml` starts PostgreSQL 17, the same as CI, on `127.0.0.1:5433`, with
+its data in memory. `scripts/test-db.mjs` sets every database address itself,
+so `.env` is ignored and a run can never reach Neon.
+
+| Command | What it does |
+| --- | --- |
+| `npm run test:integration:local` | Starts the database, migrates it, runs `tests/integration` |
+| `npm run test:e2e:real:local` | Starts the database, runs `tests/e2e-real` (builds the app first) |
+| `npm run test:local` | Unit, then database, then real-mode tests; stops at the first failure |
+| `npm run test:clean` | Removes test outputs and stops the database |
+| `npm run db:test:up` / `db:test:down` | Starts or stops the database by hand |
+| `npm run db:test:remove` | Also deletes the `postgres:17` image (about 450 MB) |
+
+After each run a short summary (counts, failures, slowest tests) is written to
+`test-summaries/`. It is git-ignored, and only the newest 20 are kept.
+
+- **Passed:** `test-results/`, `playwright-report/`, the real-mode build in
+  `.next/` and the database container are removed. Only the summary stays.
+- **Failed:** everything is kept so you can look at traces and screenshots.
+  Run `npm run test:clean` when done.
 
 ## Reading a failure
 
