@@ -49,7 +49,19 @@ function geofenceFacts(failure: FailureDetail): FailureFact[] {
   return facts;
 }
 
-export function failureCopy(failure: FailureDetail, attempted: ScanAction): FailureCopy {
+const NEAR_WINDOW = "Move near a window or the entrance, then scan again.";
+
+/** Settings that stop a phone finding its location, for this phone. */
+function locationTips(platform: MobilePlatform): string[] {
+  if (platform === "other") return ["Turn on Location and precise location for your browser.", NEAR_WINDOW];
+  return [...permissionHelp("location", platform).steps.slice(0, 2), NEAR_WINDOW];
+}
+
+export function failureCopy(
+  failure: FailureDetail,
+  attempted: ScanAction,
+  device: { platform: MobilePlatform } = { platform: "other" },
+): FailureCopy {
   const outcome = `No ${actionName(attempted)} was recorded.`;
   const icon: FailureCopy["icon"] = ["outside", "accuracy", "location-timeout", "location-unavailable"].includes(
     failure.reason,
@@ -192,7 +204,8 @@ export function failureCopy(failure: FailureDetail, attempted: ScanAction): Fail
       return {
         ...base,
         headline: "Couldn't get your location in time",
-        body: "Indoors this can be slow. Move near the entrance or a window.",
+        body: "Indoors this can be slow. Check these settings, then try again.",
+        tips: locationTips(device.platform),
         primary: SCAN_AGAIN,
         secondary: CORRECTION,
       };
@@ -200,7 +213,8 @@ export function failureCopy(failure: FailureDetail, attempted: ScanAction): Fail
       return {
         ...base,
         headline: "Your phone couldn't find your location",
-        body: "Turn on Location in your phone's settings, then scan again.",
+        body: "Check these settings, then try again.",
+        tips: locationTips(device.platform),
         primary: SCAN_AGAIN,
         secondary: CORRECTION,
       };

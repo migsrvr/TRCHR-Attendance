@@ -13,7 +13,7 @@ const DONE = "/dashboard";
 const BLOCKED = "/welcome/location-blocked";
 
 const PROMISES = [
-  "Read once, only at the moment you scan",
+  "Read only while you scan",
   "Never tracked in the background",
   "Only HR can see where a scan came from",
 ];

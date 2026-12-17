@@ -57,6 +57,29 @@ describe("failureCopy", () => {
   it("points an already-timed-in intern at the OUT code", () => {
     expect(failureCopy({ reason: "already-in" }, "TIME_IN").primary).toEqual({ label: "Scan the OUT code", action: "reset" });
   });
+
+  it.each(["location-unavailable", "location-timeout"] as const)("gives iPhone users the settings to check for %s", (reason) => {
+    const copy = failureCopy({ reason }, "TIME_IN", { platform: "ios" });
+    expect(copy.tips).toEqual([
+      "Open Settings › Privacy & Security › Location Services and make sure it's on.",
+      "Scroll to Safari Websites, choose While Using the App, and turn on Precise Location.",
+      "Move near a window or the entrance, then scan again.",
+    ]);
+  });
+
+  it("gives Android users their own location steps", () => {
+    const copy = failureCopy({ reason: "location-unavailable" }, "TIME_IN", { platform: "android" });
+    expect(copy.tips[0]).toBe("Pull down the quick settings and make sure Location is on.");
+    expect(copy.tips).toHaveLength(3);
+  });
+
+  it("keeps location tips short when the phone is unknown", () => {
+    const copy = failureCopy({ reason: "location-unavailable" }, "TIME_IN");
+    expect(copy.tips).toEqual([
+      "Turn on Location and precise location for your browser.",
+      "Move near a window or the entrance, then scan again.",
+    ]);
+  });
 });
 
 describe("blockedCopy", () => {
