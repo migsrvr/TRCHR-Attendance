@@ -6,7 +6,7 @@ Intern attendance app for Top Realty: QR scan with selfie and location, hour cre
 
 @docs/known-issues.md
 
-Other references: `CONTEXT.md` (domain glossary), `docs/hr-guide/README.md` (HR user guide), `docs/handoff.md` (open work), `docs/project-status.md`, `docs/vercel-deployment.md`, `docs/environment-and-apis.md`, `docs/qa-automation.md`, `docs/mobile-testing.md`.
+Other references: `CONTEXT.md` (domain glossary), `docs/hr-guide/README.md` (HR user guide), `docs/handoff.md` (open work), `docs/project-status.md`, `docs/database.md` (which database is which, migrations), `docs/vercel-deployment.md`, `docs/environment-and-apis.md`, `docs/qa-automation.md`, `docs/mobile-testing.md`.
 
 ## Rules
 
