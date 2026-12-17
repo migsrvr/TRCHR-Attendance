@@ -27,6 +27,11 @@ No known open bugs.
 - Database and real-mode tests needed a local PostgreSQL, so on a fresh laptop they only ran in CI. `compose.test.yml` now starts a throwaway PostgreSQL 17 in Docker (in memory, port 5433), and `npm run test:integration:local` / `test:e2e:real:local` / `test:local` run against it. The script sets every database address itself and refuses a non-local host, so `.env` can never send a test run to Neon.
 - After a passing run only a summary in `test-summaries/` (git-ignored, newest 20) is kept; test outputs, the real-mode build and the container are removed. A failing run keeps everything for debugging. See `docs/qa-automation.md`.
 
+### `chore/code-cleanup`: dead code and stale comments
+- Removed `void REVIEW_THRESHOLD_WORKDAYS;` from `src/modules/attendance/index.ts`; it only kept an unused import alive.
+- The DTR and audit CSV export routes checked `NODE_ENV === "test"` next to `isMockModeEnabled()`, which already covers tests and is always false in production. They now check `isMockModeEnabled()` only. New unit tests pin that, in production with no one signed in, both answer 401.
+- Fixed comments that still said the `/api/v1` scan routes and real HR accounts did not exist yet (`src/lib/scan/api.ts`, `src/lib/ui/view-models.ts`).
+
 ### `fix/ci-failures`: tests broken by the wording change
 - CI on `main` failed after PRs #34 and #35. The app was right; four tests still used old wording or loose locators. Test changes only.
 - `postgres-intern-delete.test.ts` looked for the audit entry by its code `intern.deleted`, but the audit list now shows the plain label ("Deleted intern"). It now looks for `formatAuditAction("intern.deleted")`.
