@@ -27,6 +27,7 @@ Other references: `CONTEXT.md` (domain glossary), `docs/hr-guide/README.md` (HR 
 | `npm run test:integration` | Database tests; needs a throwaway `TEST_DATABASE_URL` |
 | `npm run test:e2e` | Browser tests on sample data |
 | `npm run test:e2e:real` | Browser tests on a real database with a test inbox (see `docs/qa-automation.md`) |
+| `npm run test:local` | Unit, database and real-mode tests on a throwaway Docker PostgreSQL (`compose.test.yml`); keeps only a summary in `test-summaries/` when all pass |
 | `npm run build` | Production build |
 | `npm run prisma:deploy` | Apply migrations to the configured database |
 

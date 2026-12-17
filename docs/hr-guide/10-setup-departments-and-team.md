@@ -66,9 +66,9 @@ This page lists the **HR** and **IT** accounts. Here you invite people, send lin
 - **HR** reviews corrections, manages interns, exports DTR reports and changes the office setup.
 - **IT** sees every page and manages accounts, but **cannot** review corrections, change setup or see selfies.
 
-**Only IT manages IT accounts.** HR sees IT rows with "Managed by IT" and no buttons. This is so HR cannot switch off the people who watch over HR. The one exception: HR may invite the **first** IT account while there is none active.
+**Only IT manages IT accounts.** HR sees IT rows with "Managed by IT" and no buttons. This is so HR cannot switch off the people who watch over HR. The one exception: HR may invite the **first** IT account while no IT account is active or waiting for setup.
 
-HR and IT accounts are **never deleted**, so the audit log always shows who approved or changed something. At least one active HR and one active IT account must remain.
+HR and IT accounts are **never deleted**, so the audit log always shows who approved or changed something. Nobody can disable the last active HR account, or the last active IT account once there is one. (Until the first IT account is invited, there is no IT account at all.)
 
 ### Add an HR person
 

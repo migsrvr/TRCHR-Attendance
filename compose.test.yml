@@ -1,0 +1,26 @@
+# Throwaway PostgreSQL for local database and real-mode tests.
+# Same image as CI. Data lives in memory (tmpfs): fast, and gone on `down`.
+# Use through `npm run test:integration:local` / `npm run test:e2e:real:local`.
+name: trchr-test
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    # Durability off: the data is thrown away anyway.
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    volumes:
+      - ./scripts/test-db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # TCP, not the socket: the server only listens on TCP after the init script ran.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d trchr_e2e"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
