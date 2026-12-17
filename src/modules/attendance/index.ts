@@ -33,7 +33,7 @@ import { isOnOfficeNetwork } from "@/lib/geo/office-network";
 import { formatSessionRevision } from "@/lib/ui/revision-format";
 import { scanRefusalLabel, scanWarningLabels } from "@/lib/ui/scan-flags";
 import type { ScanContext } from "@/lib/ui/queries/intern";
-import { REVIEW_THRESHOLD_WORKDAYS, type StatusKind } from "@/lib/ui/status";
+import type { StatusKind } from "@/lib/ui/status";
 import { clockToMinutes } from "@/lib/ui/timeline";
 import type {
   AttendanceDayVM,
@@ -1812,9 +1812,6 @@ export async function listSessionsByDay(filters: {
       canAskForCorrection: hasReview && !openCorr,
     };
   }
-
-  // Touch constant to keep threshold aligned
-  void REVIEW_THRESHOLD_WORKDAYS;
 
   return {
     query,

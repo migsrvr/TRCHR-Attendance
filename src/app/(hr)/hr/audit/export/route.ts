@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   try {
     let entries;
     let timeZone = "Asia/Manila";
-    if (isMockModeEnabled() || process.env.NODE_ENV === "test") {
+    if (isMockModeEnabled()) {
       const log = await getAuditLog(filters);
       entries = log.entries;
     } else {

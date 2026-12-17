@@ -159,7 +159,7 @@ export interface CorrectionDetailVM {
 // HR panel
 
 export interface HrIdentityVM {
-  /** Bracketed placeholder until real HR accounts exist (spec section 3). */
+  /** The signed-in staff member's name (a bracketed placeholder in sample-data mode). */
   name: string;
   roleLabel: string;
   initials: string;
