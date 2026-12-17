@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 
   try {
     let page;
-    if (isMockModeEnabled() || process.env.NODE_ENV === "test") {
+    if (isMockModeEnabled()) {
       page = await getDtrReport(params);
     } else {
       const actor = await requireApiCan(request, "view_hr");

@@ -2,7 +2,7 @@
 
 Read this before changing code. When you find or fix a bug, update this file in the same pull request.
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-17.
 
 ## Open bugs
 
@@ -22,6 +22,11 @@ No known open bugs.
 - No DTR PDF, dark theme, notifications or multi-office screens.
 
 ## Fixed
+
+### `chore/code-cleanup`: dead code and stale comments
+- Removed `void REVIEW_THRESHOLD_WORKDAYS;` from `src/modules/attendance/index.ts`; it only kept an unused import alive.
+- The DTR and audit CSV export routes checked `NODE_ENV === "test"` next to `isMockModeEnabled()`, which already covers tests and is always false in production. They now check `isMockModeEnabled()` only. New unit tests pin that, in production with no one signed in, both answer 401.
+- Fixed comments that still said the `/api/v1` scan routes and real HR accounts did not exist yet (`src/lib/scan/api.ts`, `src/lib/ui/view-models.ts`).
 
 ### `feat/holiday-calendar`: Office-scoped Holiday Calendar and PH presets
 - New migration `0006_office_holidays` (`holiday` table and `HolidayType` enum: `REGULAR`, `SPECIAL_NON_WORKING`, `OFFICE_CLOSURE`, unique on `(office_id, date)`). **Apply it to production before merging.**

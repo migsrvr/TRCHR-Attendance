@@ -1,8 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// No signed-in session: Better Auth finds none.
+vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: vi.fn(async () => null) } } }));
 
 import { GET } from "@/app/(hr)/hr/reports/export/route";
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("DTR CSV export route", () => {
+  it("asks for sign-in in production when no one is signed in", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const response = await GET(new Request("http://localhost/hr/reports/export?period=month"));
+    expect(response.status).toBe(401);
+  });
+
   it("downloads the previewed scope as CSV", async () => {
     const response = await GET(new Request("http://localhost/hr/reports/export?subject=ana-reyes&period=first&from=2026-10-01&options=1&each=1&pending=1"));
     expect(response.status).toBe(200);
