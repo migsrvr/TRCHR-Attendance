@@ -25,7 +25,7 @@ The app has three roles: **Intern**, **HR**, and **IT**.
 | Office location, Wi-Fi list, QR posters, policies, holidays, departments | No | **Yes** | Read only |
 | DTR reports and Audit log (view and export CSV) | No | Yes | Yes |
 | Manage HR accounts | No | Yes | Yes |
-| Manage IT accounts | No | Only invite the first IT account when none is active | **Yes** |
+| Manage IT accounts | No | Only invite the first IT account, while no IT account is active or waiting for setup | **Yes** |
 
 **Key rules to remember:**
 
