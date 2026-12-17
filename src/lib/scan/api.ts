@@ -2,8 +2,8 @@
  * Client-side scan API (Technical Design sections 6, 10 and 11).
  *
  * The scan screen talks to this interface only. `createHttpScanApi` calls the
- * versioned routes; `createMockScanApi` (mock-api.ts) stands in during
- * development until those routes exist.
+ * `/api/v1` routes; `createMockScanApi` (mock-api.ts) is used in sample-data
+ * mode and in tests.
  *
  * Network errors and aborts are thrown, not returned: the screen needs to
  * tell "the server said no" (a result) apart from "we never heard back"
