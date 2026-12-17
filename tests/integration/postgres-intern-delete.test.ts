@@ -12,6 +12,8 @@ import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { formatAuditAction } from "@/lib/ui/audit-format";
+
 const TEST_DB_URL = process.env.TEST_DATABASE_URL?.trim();
 
 vi.mock("@/lib/mail", async (importOriginal) => {
@@ -229,7 +231,8 @@ describe.skipIf(!TEST_DB_URL)("PostgreSQL intern delete", () => {
     await accounts.deleteIntern({ actorId: ids.hr, targetUserId: gone.userId, confirmName: "Audit Intern", correlationId: randomUUID() });
 
     const page = await audit.listAuditEntries({ query: "Audit Intern" });
-    const deleted = page.entries.find((entry) => entry.action === "intern.deleted");
+    // Entries carry the plain-English label, not the raw action code.
+    const deleted = page.entries.find((entry) => entry.action === formatAuditAction("intern.deleted"));
     expect(deleted?.change).toContain("Deleted Audit Intern");
     expect(deleted?.change).toMatch(/1 scan/);
     expect(deleted?.actor.name).toBe("Delete HR");

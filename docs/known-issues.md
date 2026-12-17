@@ -31,6 +31,13 @@ No known open bugs.
 - HR guide chapters 10 and 13: an IT account is not required. The code only stops disabling the last active HR or IT account, and HR may invite the first IT account while none is active or waiting for setup.
 - README: Node 20+ (CI uses Node 24).
 
+### `fix/ci-failures`: tests broken by the wording change
+- CI on `main` failed after PRs #34 and #35. The app was right; four tests still used old wording or loose locators. Test changes only.
+- `postgres-intern-delete.test.ts` looked for the audit entry by its code `intern.deleted`, but the audit list now shows the plain label ("Deleted intern"). It now looks for `formatAuditAction("intern.deleted")`.
+- The correction form has a reason "Missed Time out" next to the "Time out" field, so `getByLabel("Time out")` found two elements. Sample-data and real-mode tests now use `{ exact: true }` for "Time in" and "Time out".
+- The reason "Scan or location failed" is now "Scan or GPS problem"; the three real-mode correction tests waited for the old text.
+- Setup → Holidays has the page title (h1) and the section heading (h2) both named "Holidays"; the real-mode setup test now asks for the h2, as the sample-data test does.
+
 ### `feat/holiday-calendar`: Office-scoped Holiday Calendar and PH presets
 - New migration `0006_office_holidays` (`holiday` table and `HolidayType` enum: `REGULAR`, `SPECIAL_NON_WORKING`, `OFFICE_CLOSURE`, unique on `(office_id, date)`). **Apply it to production before merging.**
 - Setup → Holidays (`/hr/setup/holidays`) lets HR add, edit, and delete office holidays and load standard Philippine nationwide holidays for any year idempotently; IT has read-only access. Every mutation writes an audit entry and clears the 60 s holidays cache immediately (`expire: 0`).
@@ -176,6 +183,7 @@ No known open bugs.
 
 ## Lessons (things that caused bugs here)
 
+- **Rewording the UI breaks browser tests.** When labels change, search `tests/` (`e2e`, `e2e-real`, `integration`) for the old text, and run the real-mode and database tests before merging. Use exact or role-and-level locators where one label is part of another.
 - **What the phone sends is a claim, not proof.** Location, its timestamp and the photo checks are all reported by the phone. Treat them as help for honest phones; anything meant to stop cheating needs something the phone cannot fake.
 - **Read a row again after taking the lock.** A value read before `FOR UPDATE` may be out of date once the lock is held (the scan intent race).
 - **One source of truth for rules shared by screen and server.** Password lengths live only in `src/lib/ui/password.ts`.
