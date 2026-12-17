@@ -114,6 +114,7 @@ Open:
 - [docs/handoff.md](./docs/handoff.md) — Current open work, deployment gates, and pre-pilot hand checks
 - [docs/known-issues.md](./docs/known-issues.md) — Open bugs, known limits, past fixes, and engineering lessons
 - [docs/project-status.md](./docs/project-status.md) — Audited checklist of implemented features, verification baseline, and deferred items
+- [docs/database.md](./docs/database.md) — Which databases exist (production, test, old), migrations, test databases and backups
 - [docs/vercel-deployment.md](./docs/vercel-deployment.md) — Vercel + Neon deployment guide, environment variables matrix, cron setup, and go-live QA checklist
 - [docs/environment-and-apis.md](./docs/environment-and-apis.md) — `.env` vs `.env.local`, self-generated keys, and external service setup
 - [docs/mobile-testing.md](./docs/mobile-testing.md) — Physical iOS Safari & Android Chrome testing guide
