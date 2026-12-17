@@ -189,9 +189,9 @@ test.describe("Real mode: attendance", () => {
     await internPage.goto(`/corrections/new?date=${day}`);
     await expect(internPage.locator("#corr-date")).toHaveValue(day);
     await expect(internPage.getByText("No scans recorded that day. Add both times.")).toBeVisible();
-    await internPage.getByText("Scan or location failed").click();
-    await internPage.getByLabel("Time in").fill("09:00");
-    await internPage.getByLabel("Time out").fill("17:00");
+    await internPage.getByText("Scan or GPS problem").click();
+    await internPage.getByLabel("Time in", { exact: true }).fill("09:00");
+    await internPage.getByLabel("Time out", { exact: true }).fill("17:00");
     await internPage.getByLabel("Explain what happened").fill("The scanner would not open; my team lead saw me all day.");
     await internPage.getByRole("button", { name: "Send to HR" }).click();
     await expect(internPage.getByRole("heading", { name: "Sent to HR" })).toBeVisible();
@@ -226,9 +226,9 @@ test.describe("Real mode: attendance", () => {
     const internPage = await internContext.newPage();
     await finishInternSetup(internPage, setupLinkFrom(await waitForMail(intern.email)), "Reply-pass-2026");
     await internPage.goto(`/corrections/new?date=${day}`);
-    await internPage.getByText("Scan or location failed").click();
-    await internPage.getByLabel("Time in").fill("09:00");
-    await internPage.getByLabel("Time out").fill("17:00");
+    await internPage.getByText("Scan or GPS problem").click();
+    await internPage.getByLabel("Time in", { exact: true }).fill("09:00");
+    await internPage.getByLabel("Time out", { exact: true }).fill("17:00");
     await internPage.getByLabel("Explain what happened").fill("The scanner would not open at the entrance.");
     await internPage.getByRole("button", { name: "Send to HR" }).click();
     await expect(internPage.getByRole("heading", { name: "Sent to HR" })).toBeVisible();
@@ -274,9 +274,9 @@ test.describe("Real mode: attendance", () => {
     const internPage = await internContext.newPage();
     await finishInternSetup(internPage, setupLinkFrom(await waitForMail(intern.email)), password);
     await internPage.goto(`/corrections/new?date=${day}`);
-    await internPage.getByText("Scan or location failed").click();
-    await internPage.getByLabel("Time in").fill("09:00");
-    await internPage.getByLabel("Time out").fill("17:00");
+    await internPage.getByText("Scan or GPS problem").click();
+    await internPage.getByLabel("Time in", { exact: true }).fill("09:00");
+    await internPage.getByLabel("Time out", { exact: true }).fill("17:00");
     await internPage.getByLabel("Explain what happened").fill("The scanner was down at the entrance.");
     await internPage.getByRole("button", { name: "Send to HR" }).click();
     await expect(internPage.getByRole("heading", { name: "Sent to HR" })).toBeVisible();
