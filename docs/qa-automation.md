@@ -9,7 +9,7 @@ PostgreSQL database and a test email inbox inside GitHub Actions.
 | 1. Automatic checks | `.github/workflows/ci.yml` | every pull request, every push to `main` | nothing |
 | 2. Real-mode browser tests | `.github/workflows/ci.yml` (job `e2e-real`) | same | nothing |
 | 3. Claude reviews the pull request | `.github/workflows/claude-review.yml` | pull requests opened from this repository (not forks) | Claude secret |
-| 4. Claude explores the app (experimental) | `.github/workflows/claude-qa.yml` | nightly at 03:00 Manila, and on demand | Claude secret |
+| 4. Claude explores the app (experimental) | `.github/workflows/claude-qa.yml` | on demand (a nightly 03:00 Manila schedule is set, but has not run yet; see below) | Claude secret |
 
 ## What each layer does
 
@@ -33,7 +33,8 @@ Secrets are generated for each run. The tests cover:
 - Time in and Time out through the real scan route, reading the poster from
   the HR print page with the app's own QR decoder, and a real selfie frame;
 - an intern files a correction, HR approves it, and the DTR shows 7h 00m;
-- one test marked `fixme` records a known app bug (see below).
+- a poster already in view when the camera opens is read (the first-frame bug
+  fixed in PR #11).
 
 Run it locally against any empty local database:
 
@@ -56,10 +57,11 @@ no `@claude` trigger, so nobody outside the repository can spend the credit.
 
 **4. Claude QA (experimental)**: the same real-mode setup, seeded by running
 layer 2, then Claude drives a phone-sized browser through the Playwright MCP
-server for about 100 turns (hard limit 150; the action fails a run that passes its `--max-turns`), following `.github/claude/qa-charter.md`. It writes
+server, following `.github/claude/qa-charter.md`. It writes
 `qa-output/findings.json` and `summary.md` (artifact `claude-qa-findings`, kept
-30 days). The prompt asks it to test as HR and as an intern and to use most of
-its turns. The artifact also holds `transcript.json`, Claude's full session
+30 days). The prompt asks it to test as HR and as an intern and to write its
+report by turn 100; the hard limit is `--max-turns 150`, and the action fails a
+run that goes past it. The artifact also holds `transcript.json`, Claude's full session
 (test data only), because the job log hides it. A second job runs `scripts/qa/file-qa-issues.ts`, which opens at most
 5 issues per night labelled `qa-bot`, skipping any finding already filed (open
 or closed). Playwright MCP keeps Chromium's sandbox on, so the job first
@@ -86,22 +88,27 @@ Playwright tests instead.
 - A `test.fixme` test is a known bug that is not fixed yet; remove the `fixme`
   line once it is fixed.
 
-## Known bug recorded by a test
+## Known bugs recorded by tests
 
-`tests/e2e-real/attendance.spec.ts`, "a poster already in view when the camera
-opens is read" (`fixme`): if the QR code is decoded on the camera's very first
-frame, before the scan screen marks the camera as ready, the scan state ignores
-the code (`decoded` is only handled in `ready`, `src/lib/ui/scan-state.ts`),
-the decoder stops the camera, and the scanner stays on a black preview until
-the page is reopened. On a phone this happens when it is already pointed at the
-poster as the scan screen opens.
+None. No test in `tests/e2e-real` is marked `fixme`. The first-frame poster bug
+("a poster already in view when the camera opens is read" in
+`tests/e2e-real/attendance.spec.ts`) was fixed in PR #11 and the test now runs
+normally.
+
+## Status of the nightly Claude QA
+
+The CI, Claude review and Claude QA workflows are all enabled. The nightly
+`schedule:` in `claude-qa.yml` has never produced a run yet; every Claude QA run
+so far was started by hand (**Run workflow**). Each job step checks for a Claude
+credential (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`) and skips with a
+notice when neither is set.
 
 ## Costs
 
 - GitHub Actions minutes are free for public repositories.
 - Layer 3 uses Claude credit on every push to a pull request (one review,
   at most 30 turns).
-- Layer 4 uses more each night (at most 80 turns). Scheduled runs pause after
+- Layer 4 uses more per run (at most 150 turns). Scheduled runs pause after
   60 days without repository activity.
 - Still manual: real phones (camera, GPS, iPhone Safari), real email providers.
   See `docs/mobile-testing.md`.

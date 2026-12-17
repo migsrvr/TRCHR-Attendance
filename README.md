@@ -44,7 +44,7 @@ Mobile-first QR attendance tracking, geofence + dual-frame camera presence verif
 ## Quick Start (Local Development)
 
 ### Prerequisites
-- **Node.js 20+**
+- **Node.js 20+** (CI uses Node 24)
 - **PostgreSQL 16+** with permission to enable `btree_gist` (e.g. [Neon](https://neon.tech) or local PostgreSQL)
 
 ### 1. Install Dependencies

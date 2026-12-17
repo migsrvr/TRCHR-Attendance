@@ -23,6 +23,14 @@ No known open bugs.
 
 ## Fixed
 
+### `docs/refresh-status`: stale project docs
+- `handoff.md` and `project-status.md` still called PRs #33–#35 "stacked, waiting for review". They are merged; migration `0006_office_holidays` is now an open check (confirm it is on production and `/api/v1/health/ready` reports ok).
+- `vercel-deployment.md` said nothing was deployed. It now says the app is live, Vercel deploys from `main`, and the old `production` branch is not used.
+- `qa-automation.md` still listed the first-frame poster test as `fixme` (fixed in PR #11), gave two different Claude QA turn limits (now 150, as in `claude-qa.yml`), and did not say the nightly schedule has never run (all runs were started by hand).
+- `environment-and-apis.md` had an old absolute path on someone's laptop, and now marks Supabase, Render and Railway as not used (production is Vercel and Neon).
+- HR guide chapters 10 and 13: an IT account is not required. The code only stops disabling the last active HR or IT account, and HR may invite the first IT account while none is active or waiting for setup.
+- README: Node 20+ (CI uses Node 24).
+
 ### `chore/code-cleanup`: dead code and stale comments
 - Removed `void REVIEW_THRESHOLD_WORKDAYS;` from `src/modules/attendance/index.ts`; it only kept an unused import alive.
 - The DTR and audit CSV export routes checked `NODE_ENV === "test"` next to `isMockModeEnabled()`, which already covers tests and is always false in production. They now check `isMockModeEnabled()` only. New unit tests pin that, in production with no one signed in, both answer 401.
