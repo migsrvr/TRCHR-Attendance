@@ -11,9 +11,8 @@ TRCHR keeps all its data in one PostgreSQL database, reached through Prisma 6 (`
 | Database | Where | Used by | What's in it |
 | --- | --- | --- | --- |
 | **Production** | Neon project **`trchr-attendance`**, branch `main`, database `neondb` (us-east-2) | The live site, https://trchr-attendance.vercel.app | Real accounts and attendance. Treat as live. |
-| **Old project (not used)** | Neon project **`TopRealty Intern Attendance`**, branch `production`, database `neondb` | Nothing live. Used by a developer's laptop `.env` until December 2026. | Test HR and intern accounts and holidays. No attendance. See section 6. |
 | **CI test databases** | A `postgres:17` container inside each GitHub Actions run (`trchr_test`, `trchr_e2e`) | `ci.yml` (database tests and real-mode browser tests) | Created and thrown away on every run. |
-| **Local test databases** | Your own PostgreSQL (for example `trchr_test`, `trchr_e2e` on `localhost`) | `npm run test:integration`, `npm run test:e2e:real` | Throwaway. The tests leave rows behind and purge photos across the whole database. |
+| **Local test databases** | A `postgres:17` Docker container from `compose.test.yml` (`trchr_test`, `trchr_e2e` on `127.0.0.1:5433`, data in memory) | `npm run test:local`, `test:integration:local`, `test:e2e:real:local` | Throwaway. Removed after a passing run. |
 | **Sample data (no database)** | In memory | `npm run dev` with no `DATABASE_URL`, or `USE_MOCK_APIS=1`; `npm run test:e2e` | Fixed sample data from `src/lib/ui/fixtures`. |
 
 **Which one is live?** Open `/api/v1/health/ready` on the live site. It checks the database the site really uses. If it says `ready`, that database has every migration.
@@ -28,7 +27,7 @@ TRCHR keeps all its data in one PostgreSQL database, reached through Prisma 6 (`
 | `E2E_REAL_DATABASE_URL` | Throwaway database for `npm run test:e2e:real`. |
 | `BACKUP_DATABASE_URL` | Direct production URL, set only in the window that runs `scripts/backup-db.ps1`. |
 
-Production values live only in Vercel's environment settings. Your laptop's `.env` should point at a **development** database, never production (see section 6 for why).
+Production values live only in Vercel's environment settings. Your laptop's `.env` should never point at production (see section 6 for why). For local work leave `DATABASE_URL` empty (sample-data mode) or point it at a database of your own.
 
 **Prisma loads `.env` on its own.** Any command you run with another URL in mind must set both `DATABASE_URL` and `DIRECT_URL` in that shell. Otherwise `prisma migrate deploy` uses the database in `.env`.
 
@@ -86,30 +85,25 @@ Never run `prisma migrate dev` or `prisma migrate reset` against Neon. They can 
 
 **In CI** nothing needs setting up: each run starts PostgreSQL 17, migrates it and throws it away.
 
-**On your laptop** you need a local PostgreSQL (16 or newer). Create two empty databases, then in one shell:
+**On your laptop** you need Docker Desktop (WSL 2 engine), nothing else. With it open:
 
 ```powershell
-$env:DATABASE_URL = "postgresql://postgres:<password>@localhost:5432/trchr_test?schema=public"
-$env:DIRECT_URL = $env:DATABASE_URL
-$env:TEST_DATABASE_URL = $env:DATABASE_URL
-npx prisma migrate deploy
-npm run test:integration
-
-$env:E2E_REAL_DATABASE_URL = "postgresql://postgres:<password>@localhost:5432/trchr_e2e?schema=public"
-npm run test:e2e:real
+npm run test:local              # unit, database and real-mode tests
+npm run test:integration:local  # database tests only
+npm run test:e2e:real:local     # real-mode browser tests only
 ```
+
+The script (`scripts/test-db.mjs`) starts the container, sets every database address itself (so `.env` is ignored) and refuses a host that is not on this machine. After a passing run only a summary in `test-summaries/` is kept. Details: `docs/qa-automation.md`.
 
 Never point a test variable at Neon production. The tests delete photos across the whole database.
 
-## 6. The old Neon project
+## 6. The old Neon project (deleted)
 
 On 2026-12-10, migration `0006_office_holidays` was applied to the old project (`TopRealty Intern Attendance`) instead of production (`trchr-attendance`), most likely because a laptop `.env` pointed at the old one. The live site carried on without the `holiday` table (it treats a missing table as "no holidays"), and `/api/v1/health/ready` said `degraded`. It was applied to production on 2026-12-17.
 
-What the old project holds (checked 2026-12-17): 1 HR and 1 intern test account, 1 office, 34 holidays, 7 audit entries, no attendance. Nothing on the live site depends on it.
+What the old project held (checked 2026-12-17): 1 HR and 1 intern test account, 1 office, 34 holidays, 7 audit entries, no attendance. Nothing on the live site depended on it, and it was deleted on 2026-12-17. Local tests now use Docker (section 5).
 
-**Recommendation:** pick one of these and stop using it as "production":
-- **Delete it** in the Neon console if you no longer need a cloud development database. Take a backup first if you want to keep the test setup.
-- **Or rename it** to something like `trchr-dev` and use it only as the development database in your `.env`, so its name no longer sounds like the live one.
+**Lesson:** before running `npm run prisma:deploy`, check which Neon project `DIRECT_URL` points at, and afterwards check `/api/v1/health/ready` on the live site.
 
 ## 7. Backups
 
