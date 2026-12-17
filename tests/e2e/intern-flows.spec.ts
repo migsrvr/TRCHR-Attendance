@@ -38,7 +38,7 @@ test.describe("Intern mobile flows", () => {
     await page.waitForURL("**/corrections/new?date=2026-10-15&replace=corr-oct15");
     await expect(page.getByText(/replaces your current open request/i)).toBeVisible();
 
-    await page.getByLabel("Time out").fill("18:10");
+    await page.getByLabel("Time out", { exact: true }).fill("18:10");
     await page
       .getByLabel("Explain what happened")
       .fill("Left immediately after client call with supervisor Maria in Conference Room B.");

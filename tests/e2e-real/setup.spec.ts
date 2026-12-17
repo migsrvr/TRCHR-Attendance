@@ -94,7 +94,7 @@ test.describe("Real mode: Office and QR, and Policies", () => {
     const holiday = (await holidayCreated.json()) as { id: string };
 
     await page.goto("/hr/setup/holidays");
-    await expect(page.getByRole("heading", { name: "Holidays" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Holidays" })).toBeVisible();
     await expect(page.getByText("The database needs an update")).toHaveCount(0);
     await page.getByLabel("Year", { exact: true }).selectOption("2031");
     await expect(page.getByText(holidayName)).toBeVisible();
